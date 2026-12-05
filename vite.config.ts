@@ -13,7 +13,6 @@ function sharedSite(): Plugin {
       const home = new URL('/', origin)
       const shared = new URL('shared/', home)
       return [
-        { tag: 'link', attrs: { rel: 'stylesheet', href: new URL('theme.css', shared).href }, injectTo: 'head-prepend' },
         { tag: 'script', attrs: { src: new URL('analytics.js', shared).href, defer: true }, injectTo: 'head' },
         {
           tag: 'nav',

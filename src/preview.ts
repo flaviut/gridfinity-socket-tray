@@ -1,4 +1,4 @@
-import { AmbientLight, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, MathUtils, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { AmbientLight, Box3, BufferAttribute, BufferGeometry, DirectionalLight, MathUtils, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Instance, Preview } from './model'
 
@@ -14,9 +14,9 @@ export class Viewer {
   readonly #render = () => this.#renderer.render(this.#scene, this.#camera)
 
   constructor(canvas: HTMLCanvasElement) {
-    this.#renderer = new WebGLRenderer({ canvas, antialias: true })
+    // Let the canvas background follow the theme without rerendering the scene.
+    this.#renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    this.#scene.background = new Color('#20262b')
     this.#camera.up.set(0, 0, 1)
     this.#controls = new OrbitControls(this.#camera, canvas)
     this.#controls.addEventListener('change', this.#render)
