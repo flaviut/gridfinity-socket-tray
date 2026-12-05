@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import catalog from '../sockets.csv?raw'
   import { columns, hasCells, parseCells, parseCsv, validateRows, writeCsv, type SocketRow } from './layout'
   import type { Preview, Request, Response } from './model'
   import type { Viewer } from './preview'
 
   const storageKey = 'gridfinity-socket-gen:rows:v1'
-  const presets = Map.groupBy(parseCsv(catalog), row => row.set ?? '')
+  const catalogs = import.meta.glob<string>('../presets/*.csv', { eager: true, import: 'default', query: '?raw' })
+  const defaults = Object.values(catalogs).flatMap(parseCsv)
+  const presets = Map.groupBy(defaults, row => row.set ?? '')
   for (const [name, entries] of presets) {
     if (!name || entries.some(row => row.size?.includes('?'))) presets.delete(name)
   }
@@ -54,24 +55,25 @@
   })
 
   function loadRows(): SocketRow[] {
+    let saved: unknown
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-      if (!Array.isArray(saved)) return [{}]
-
-      const restored = saved.flatMap((entry: unknown) => {
-        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
-
-        const row: SocketRow = {}
-        for (const { key } of columns) {
-          const value: unknown = Reflect.get(entry, key)
-          if (typeof value === 'string') row[key] = value
-        }
-        return [row]
-      })
-      return restored.length ? restored : [{}]
+      saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
     } catch {
-      return [{}]
+      // Fall back to the catalog if storage is unavailable or invalid.
     }
+    if (!Array.isArray(saved)) return defaults.map(row => ({ ...row }))
+
+    const restored = saved.flatMap((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
+
+      const row: SocketRow = {}
+      for (const { key } of columns) {
+        const value: unknown = Reflect.get(entry, key)
+        if (typeof value === 'string') row[key] = value
+      }
+      return [row]
+    })
+    return restored.length ? restored : [{}]
   }
 
   function editCell(row: SocketRow, key: keyof SocketRow, value: string) {
@@ -96,6 +98,13 @@
     changed()
     await tick()
     sheet.rows[Math.min(index, rows.length - 1)]?.querySelector('button')?.focus()
+  }
+
+  async function clearRows() {
+    rows = [{}]
+    changed()
+    await tick()
+    cell(0, 0)?.focus()
   }
 
   function addPreset() {
@@ -323,6 +332,7 @@
       {/each}
     </select>
     <button id="add-preset" type="button" disabled={!presetName} onclick={addPreset}>Add preset</button>
+    <a id="submit-preset" href="https://github.com/flaviut/gridfinity-socket-tray/new/main/presets" target="_blank" rel="noopener">Submit a preset</a>
   </div>
   <div class="toolbar">
     <label for="import">Import CSV</label>
@@ -386,6 +396,7 @@
   <p id="sheet-error" role="status">{sheetError ?? validationMessage}</p>
   <div class="toolbar">
     <button id="add-row" type="button" onclick={() => addRow()}>Add row</button>
+    <button id="clear-rows" type="button" disabled={rows.length === 1 && !hasCells(rows[0])} onclick={clearRows}>Clear all</button>
     <button id="download-csv" type="button" disabled={!rows.some(hasCells)} onclick={downloadCsv}>Download CSV</button>
     <button id="download" type="button" disabled={active !== undefined || shown?.version !== version} onclick={downloadModel}>Download 3MF</button>
   </div>
