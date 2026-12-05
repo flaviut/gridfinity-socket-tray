@@ -1,5 +1,5 @@
 {
-  "name": "gridfinity-socket-gen",
+  "name": "gridfinity-socket-tray",
   "private": true,
   "type": "module",
   "scripts": {

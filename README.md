@@ -1,4 +1,4 @@
-# Gridfinity Socket Gen
+# Gridfinity Socket Tray
 
 Generate 3D-printable Gridfinity trays for your socket sets. Preview the assembled trays and download a 3MF project with trays, two-color labels, and springs on separate plates.
 
