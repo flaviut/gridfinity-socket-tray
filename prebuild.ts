@@ -7,7 +7,7 @@ import opentype from 'opentype.js'
 import type { Plugin } from 'vite'
 import { Geometry } from './src/geometry.ts'
 import { parseCsv, validateRows } from './src/layout.ts'
-import { encodePreview } from './src/preview-file.ts'
+import { encodePreview, projectKey } from './src/preview-file.ts'
 import { buildProject } from './src/project.ts'
 import { exportProject } from './src/three-mf.ts'
 
@@ -32,7 +32,7 @@ async function generate(root: string, watch?: (path: string) => void) {
   const { preview, groups } = await buildProject(geometry, sets)
   return {
     rows,
-    key: JSON.stringify(sets),
+    key: projectKey(sets),
     assets: [
       { name: 'default-preview.bin', bytes: gzipSync(encodePreview(preview)) },
       { name: 'default-sockets.3mf', bytes: exportProject(groups, new Date(1980, 0, 1)) },

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { prebuilt, rows as defaults } from 'virtual:default-project'
-  import { fetchPreview } from './preview-file'
+  import { fetchPreview, projectKey } from './preview-file'
   import { columns, hasCells, parseCells, parseCsv, validateRows, writeCsv, type SocketRow } from './layout'
   import type { Preview, Request, Response } from './model'
   import type { Viewer } from './preview'
@@ -258,7 +258,7 @@
   function build() {
     if (!buildSets.length || active !== undefined || started === version) return
     started = version
-    if (prebuilt && JSON.stringify(buildSets) === prebuilt.key) {
+    if (prebuilt && projectKey(buildSets) === prebuilt.key) {
       void showDefault(prebuilt.previewUrl, prebuilt.fileUrl)
       return
     }

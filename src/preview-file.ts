@@ -1,9 +1,14 @@
-import type { Preview } from './model'
+import type { Preview, SetInput } from './model'
 
 export interface PrebuiltProject {
   key: string
   previewUrl: string
   fileUrl: string
+}
+
+export function projectKey(sets: SetInput[]) {
+  // Sets pack independently; socket order within a set can affect packing.
+  return sets.map(set => JSON.stringify(set)).sort().join('\n')
 }
 
 type Header = Omit<Preview, 'meshes'> & {
