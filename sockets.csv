@@ -1,8 +1,8 @@
 system,size,diameter_mm,length_mm,set,layout
-metric,10 D¼,14,51,Harbor Freight 72753,flat
-metric,10 D¼,14,25,Harbor Freight 72753,upright
-metric,10 D⅜,17,54,Harbor Freight 72753,flat
-metric,10 D⅜,17,23,Harbor Freight 72753,upright
+metric,10·¼,14,51,Harbor Freight 72753,flat
+metric,10·¼,14,25,Harbor Freight 72753,upright
+metric,10·⅜,17,54,Harbor Freight 72753,flat
+metric,10·⅜,17,23,Harbor Freight 72753,upright
 ,,,,,
 imperial,7/16,24,78,Harbor Freight 69560,flat
 imperial,1/2,24,78,Harbor Freight 69560,flat
