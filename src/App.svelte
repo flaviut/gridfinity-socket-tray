@@ -389,6 +389,15 @@
     <button id="download-csv" type="button" disabled={!rows.some(hasCells)} onclick={downloadCsv}>Download CSV</button>
     <button id="download" type="button" disabled={active !== undefined || shown?.version !== version} onclick={downloadModel}>Download 3MF</button>
   </div>
+  <section id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">FAQ</h2>
+    <details>
+      <summary>How do I measure my sockets?</summary>
+      <p>Use calipers to measure the overall length and outside diameter in millimeters.
+        Enter the exact measurements, or round the diameter up slightly for a looser fit.
+        Upright wells add 0.3 mm to the diameter. Flat cradles first round it up to a whole millimeter, then add 0.3–0.5 mm.</p>
+    </details>
+  </section>
 </section>
 <section id="preview" aria-label="Project preview">
   <div class="toolbar">
