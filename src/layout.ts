@@ -47,11 +47,20 @@ export function parseCsv(text: string): SocketRow[] {
   return rows
 }
 
+export function hasCells(row: SocketRow) {
+  return Object.values(row).some(value => value.trim())
+}
+
+export function writeCsv(rows: SocketRow[]) {
+  const fields = columns.map(({ key }) => key)
+  return Papa.unparse({ fields, data: rows.filter(hasCells).map(row => fields.map(key => row[key] ?? '')) })
+}
+
 export function validateRows(rows: SocketRow[]) {
   const groups = new Map<string, SetInput>()
   const errors: CellError[] = []
   for (const [index, row] of rows.entries()) {
-    if (!Object.values(row).some(value => value.trim())) continue
+    if (!hasCells(row)) continue
 
     const system = systems.find(value => value === row.system?.trim())
     const size = row.size?.trim()

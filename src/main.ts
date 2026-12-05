@@ -1,5 +1,5 @@
 import catalog from '../sockets.csv?raw'
-import { columns, parseCells, parseCsv, validateRows, type SocketRow } from './layout'
+import { columns, hasCells, parseCells, parseCsv, validateRows, writeCsv, type SocketRow } from './layout'
 import type { Preview, Request, Response, SetInput } from './model'
 import type { Viewer } from './preview'
 import './style.css'
@@ -12,6 +12,7 @@ const head = get<HTMLTableRowElement>('columns')
 const sheet = get<HTMLTableSectionElement>('rows')
 const sheetError = get<HTMLParagraphElement>('sheet-error')
 const download = get<HTMLButtonElement>('download')
+const downloadCsv = get<HTMLButtonElement>('download-csv')
 const sockets = get<HTMLInputElement>('sockets')
 const status = get<HTMLParagraphElement>('status')
 const canvas = document.querySelector<HTMLCanvasElement>('canvas')!
@@ -129,6 +130,12 @@ function addRow(data: SocketRow = {}) {
   return row
 }
 
+function appendBlank() {
+  const row = addRow()
+  saveRows(readRows())
+  return row
+}
+
 function fillRows(rows: SocketRow[]) {
   sheet.replaceChildren()
   for (const row of rows) addRow(row)
@@ -153,6 +160,7 @@ function change() {
   version++
   const rows = readRows()
   saveRows(rows)
+  downloadCsv.disabled = !rows.some(hasCells)
   const { sets: valid, errors } = validateRows(rows)
   for (const row of sheet.rows) {
     for (const field of cells(row)) {
@@ -192,15 +200,17 @@ function finish() {
   if (timer === undefined) build()
 }
 
+function saveFile(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 async function receive({ data }: MessageEvent<Response>) {
-  if (data.type === 'file') {
-    const url = URL.createObjectURL(new Blob([data.data], { type: 'model/3mf' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'sockets.3mf'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
+  if (data.type === 'file') saveFile('sockets.3mf', new Blob([data.data], { type: 'model/3mf' }))
 
   if (active === version) {
     if (data.type === 'preview') await show(data.preview, version)
@@ -291,7 +301,42 @@ input.addEventListener('change', async () => {
   }
 })
 
+function atCellEdge(field: HTMLInputElement, key: 'ArrowLeft' | 'ArrowRight') {
+  const { selectionStart: start, selectionEnd: end, value } = field
+  if (start === 0 && end === value.length) return true
+  return start === end && start === (key === 'ArrowLeft' ? 0 : value.length)
+}
+
 sheet.addEventListener('input', change)
+sheet.addEventListener('keydown', event => {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  const { key, shiftKey, target: field } = event
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return
+  if (shiftKey && key !== 'Enter') return
+
+  let rowOffset = 0, columnOffset = 0
+  switch (key) {
+    case 'Enter': rowOffset = shiftKey ? -1 : 1; break
+    case 'ArrowUp': rowOffset = -1; break
+    case 'ArrowDown': rowOffset = 1; break
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      if (field instanceof HTMLInputElement && !atCellEdge(field, key)) return
+      columnOffset = key === 'ArrowLeft' ? -1 : 1
+      break
+    default: return
+  }
+
+  event.preventDefault()
+  const row = field.closest('tr')!
+  const rowIndex = row.sectionRowIndex + rowOffset
+  const nextRow = sheet.rows[rowIndex] ?? (key === 'Enter' && rowIndex === sheet.rows.length ? appendBlank() : undefined)
+  if (!nextRow) return
+  const next = cells(nextRow)[cells(row).indexOf(field) + columnOffset]
+  if (!next) return
+  next.focus()
+  if (next instanceof HTMLInputElement) next.select()
+})
 sheet.addEventListener('paste', event => {
   const field = event.target
   if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) return
@@ -327,15 +372,15 @@ addPreset.addEventListener('click', () => {
   const rows = presets.get(preset.value)
   if (!rows) return
   const existing = readRows()
-  while (existing.length && !Object.values(existing.at(-1)!).some(value => value.trim())) existing.pop()
+  while (existing.length && !hasCells(existing.at(-1)!)) existing.pop()
   fillRows([...existing, ...rows])
   preset.value = ''
   addPreset.disabled = true
   preset.focus()
 })
-get<HTMLButtonElement>('add-row').addEventListener('click', () => {
-  cells(addRow())[0].focus()
-  saveRows(readRows())
+get<HTMLButtonElement>('add-row').addEventListener('click', () => cells(appendBlank())[0].focus())
+downloadCsv.addEventListener('click', () => {
+  saveFile('sockets.csv', new Blob([writeCsv(readRows())], { type: 'text/csv;charset=utf-8' }))
 })
 sockets.addEventListener('change', () => viewer?.sockets(sockets.checked ? 'show' : 'hide'))
 download.addEventListener('click', () => {
