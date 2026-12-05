@@ -1,8 +1,8 @@
 import type { Font, PathCommand } from 'opentype.js'
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
-import { cradleRadius, wellRadius } from './layout'
-import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type PrintMesh, type Socket, type Tray } from './model'
-import springOutline from './assets/spring-outline.json'
+import { cradleRadius, wellRadius } from './layout.ts'
+import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type PrintMesh, type Socket, type Tray } from './model.ts'
+import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
 const join = 4.75
 const segments = 96

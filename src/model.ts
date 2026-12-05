@@ -10,7 +10,8 @@ export const LABEL_HEIGHT = 3
 export const FIRST_LAYER = 0.2
 export const colors = ['#FFFFFF', '#214482', '#292929', '#F47B26', '#356A45']
 
-export enum Filament { Text = 1, Imperial, Metric, Spring, Tray }
+export const Filament = { Text: 1, Imperial: 2, Metric: 3, Spring: 4, Tray: 5 } as const
+export type Filament = (typeof Filament)[keyof typeof Filament]
 export type Layout = 'flat' | 'upright'
 export type System = 'metric' | 'imperial'
 

@@ -1,6 +1,6 @@
-import { Geometry, cradleAxis, wellDepth } from './geometry'
-import { cradleRadius, pack } from './layout'
-import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput } from './model'
+import { Geometry, cradleAxis, wellDepth } from './geometry.ts'
+import { cradleRadius, pack } from './layout.ts'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput } from './model.ts'
 
 interface ProjectMeshes {
   spring: PrintMesh

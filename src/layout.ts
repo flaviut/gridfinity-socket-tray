@@ -1,6 +1,6 @@
 import Papa from 'papaparse'
 import type { Vec2 } from 'manifold-3d'
-import { GAP, LABEL_LENGTH, PITCH, type Layout, type SetInput, type Socket, type Tray } from './model'
+import { GAP, LABEL_LENGTH, PITCH, type Layout, type SetInput, type Socket, type Tray } from './model.ts'
 
 const systems = ['metric', 'imperial'] as const
 const layouts = ['flat', 'upright'] as const

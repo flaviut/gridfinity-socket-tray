@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate'
-import { BED, FIRST_LAYER, colors, type MeshData, type PrintGroup } from './model'
+import { BED, FIRST_LAYER, colors, type MeshData, type PrintGroup } from './model.ts'
 
 const plateGap = 5
 const version = '2.4.2'
