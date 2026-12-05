@@ -1,0 +1,274 @@
+import type { Font, PathCommand } from 'opentype.js'
+import type { Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
+import { cradleRadius, wellRadius } from './layout'
+import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type Socket, type Tray } from './model'
+import springOutline from './assets/spring-outline.json'
+
+const join = 4.75
+const segments = 96
+
+function rounded(width: number, depth: number, radius: number): Vec2[] {
+  const ring: Vec2[] = []
+  const x = width / 2 - radius, y = depth / 2 - radius
+  for (const [corner, [cx, cy]] of ([[x, y], [-x, y], [-x, -y], [x, -y]] as Vec2[]).entries()) {
+    for (let step = 0; step <= segments / 4; step++) {
+      const angle = 2 * Math.PI * (corner / 4 + step / segments)
+      ring.push([cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)])
+    }
+  }
+  return ring
+}
+
+function lerp(a: Vec2, b: Vec2): Vec2 {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+}
+
+function distance(p: Vec2, a: Vec2, b: Vec2) {
+  const dx = b[0] - a[0], dy = b[1] - a[1]
+  const length = dx * dx + dy * dy
+  const t = length ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length)) : 0
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+}
+
+function curve(out: Vec2[], points: Vec2[]) {
+  const a = points[0], b = points.at(-1)!
+  if (points.slice(1, -1).every(p => distance(p, a, b) <= 0.003)) {
+    out.push(b)
+    return
+  }
+  const left = [a], right = [b]
+  for (let level = points; level.length > 1;) {
+    level = level.slice(1).map((p, i) => lerp(level[i], p))
+    left.push(level[0])
+    right.unshift(level.at(-1)!)
+  }
+  curve(out, left)
+  curve(out, right)
+}
+
+function contours(commands: PathCommand[]) {
+  const rings: Vec2[][] = []
+  let ring: Vec2[] = []
+  for (const cmd of commands) {
+    if (cmd.type === 'Z') continue
+    const p: Vec2 = [cmd.x, -cmd.y]
+    if (cmd.type === 'M') {
+      ring = [p]
+      rings.push(ring)
+      continue
+    }
+    if (cmd.type === 'L') {
+      ring.push(p)
+      continue
+    }
+    const points: Vec2[] = [ring.at(-1)!, [cmd.x1, -cmd.y1]]
+    if (cmd.type === 'C') points.push([cmd.x2, -cmd.y2])
+    curve(ring, [...points, p])
+  }
+  return rings.filter(ring => ring.length >= 3)
+}
+
+const rect = (x: number, y: number): Vec2[] => [[-x, -y], [x, -y], [x, y], [-x, y]]
+
+export class Geometry {
+  readonly #cad: ManifoldToplevel
+  readonly #font: Font
+  readonly #temp = new Set<Manifold>()
+  readonly #blanks = new Map<string, Manifold>()
+  #id = 0
+
+  constructor(cad: ManifoldToplevel, font: Font) {
+    this.#cad = cad
+    this.#font = font
+  }
+
+  #keep(shape: Manifold) {
+    this.#temp.add(shape)
+    return shape
+  }
+
+  #run<T>(build: () => T): T {
+    try {
+      return build()
+    } finally {
+      for (const shape of this.#temp) shape.delete()
+      this.#temp.clear()
+    }
+  }
+
+  #mesh(solid: Manifold, name: string): MeshData {
+    const status = solid.status()
+    if (status !== 'NoError' || solid.isEmpty()) throw new Error(`Could not generate ${name}: ${status}`)
+    const { vertProperties, triVerts } = solid.getMesh()
+    // CSG can leave coincident vertices at grid seams; STL can't preserve their indices.
+    const vertices: number[] = [], triangles: number[] = []
+    const indices = new Map<string, number>()
+    const coordinates = new Map<number, string>()
+    const roundedKey = (value: number) => {
+      const cached = coordinates.get(value)
+      if (cached !== undefined) return cached
+
+      const rounded = value.toFixed(6)
+      const key = rounded === '-0.000000' ? '0.000000' : rounded
+      coordinates.set(value, key)
+      return key
+    }
+    const remap = new Uint32Array(vertProperties.length / 3)
+    for (let i = 0; i < vertProperties.length; i += 3) {
+      const key = `${roundedKey(vertProperties[i])},${roundedKey(vertProperties[i + 1])},${roundedKey(vertProperties[i + 2])}`
+      let index = indices.get(key)
+      if (index === undefined) {
+        index = vertices.length / 3
+        vertices.push(vertProperties[i], vertProperties[i + 1], vertProperties[i + 2])
+        indices.set(key, index)
+      }
+      remap[i / 3] = index
+    }
+    for (let i = 0; i < triVerts.length; i += 3) {
+      const a = remap[triVerts[i]], b = remap[triVerts[i + 1]], c = remap[triVerts[i + 2]]
+      if (a !== b && b !== c && a !== c) triangles.push(a, b, c)
+    }
+    return { id: ++this.#id, vertices: new Float32Array(vertices), triangles: new Uint32Array(triangles), ...solid.boundingBox() }
+  }
+
+  #loft(levels: { ring: Vec2[]; z: number }[]) {
+    const n = levels[0].ring.length, top = n * (levels.length - 1)
+    const vertices = levels.flatMap(({ ring, z }) => ring.flatMap(([x, y]) => [x, y, z]))
+    const triangles: number[] = []
+    for (let i = 1; i < n - 1; i++) triangles.push(0, i + 1, i, top, top + i, top + i + 1)
+    for (let layer = 0; layer < levels.length - 1; layer++) {
+      const base = layer * n
+      for (let i = 0; i < n; i++) {
+        const a = base + i, b = base + (i + 1) % n
+        triangles.push(a, b, a + n, b, b + n, a + n)
+      }
+    }
+    const mesh = new this.#cad.Mesh({ numProp: 3, vertProperties: new Float32Array(vertices), triVerts: new Uint32Array(triangles) })
+    return this.#keep(new this.#cad.Manifold(mesh))
+  }
+
+  #move(shape: Manifold, translation: Vec3, rotation?: Vec3) {
+    if (rotation) shape = this.#keep(shape.rotate(rotation))
+    return this.#keep(shape.translate(translation))
+  }
+
+  #extrude(rings: Vec2[][], height: number, z: number) {
+    const profile = new this.#cad.CrossSection(rings, 'NonZero')
+    try {
+      return this.#move(this.#keep(profile.extrude(height)), [0, 0, z])
+    } finally {
+      profile.delete()
+    }
+  }
+
+  #body(columns: number, rows: number) {
+    const outline = rounded(PITCH * columns - GAP, PITCH * rows - GAP, 3.75)
+    const footRing = (r: number) => rounded(PITCH - 8 + 2 * r, PITCH - 8 + 2 * r, r)
+    const levels = [[0, 0.8], [0.8, 1.6], [2.6, 1.6], [join, 3.75]].map(([z, r]) => ({ z, ring: footRing(r) }))
+    if (columns === 1 && rows === 1) return this.#loft([...levels, { z: TOP, ring: outline }])
+
+    const foot = this.#loft([...levels, { z: join + 0.05, ring: footRing(3.75) }])
+    const box = this.#extrude([outline], TOP - join, join)
+    const feet: Manifold[] = []
+    for (let x = 0; x < columns; x++) {
+      for (let y = 0; y < rows; y++) {
+        feet.push(this.#move(foot, [(x - (columns - 1) / 2) * PITCH, (y - (rows - 1) / 2) * PITCH, 0]))
+      }
+    }
+    return this.#keep(this.#cad.Manifold.union([box, ...feet]))
+  }
+
+  #blank(columns: number, rows: number) {
+    const key = `${columns}:${rows}`
+    const cached = this.#blanks.get(key)
+    if (cached) return cached
+
+    const body = this.#body(columns, rows)
+    // Evaluate the shared union before using it in individual tray cuts.
+    body.status()
+    this.#temp.delete(body)
+    this.#blanks.set(key, body)
+    return body
+  }
+
+  #letters(text: string, size: number, depth: number, width: number, height: number, z: number) {
+    const path = this.#font.getPath(text.normalize('NFC'), 0, 0, size, { kerning: false })
+    const rings = contours(path.commands)
+    if (!rings.length) throw new Error(`No printable outline for ${JSON.stringify(text)}`)
+    const { x1, x2, y1, y2 } = path.getBoundingBox()
+    const scale = Math.min(1, width / (x2 - x1), height / (y2 - y1))
+    const cx = (x1 + x2) / 2, cy = -(y1 + y2) / 2
+    return this.#extrude(rings.map(ring => ring.map(([x, y]) => [(x - cx) * scale, (y - cy) * scale])), depth, z)
+  }
+
+  #engrave(size: string, at: Vec3, turn: number) {
+    const letters = this.#letters(size, 5.5, 1.01, 7, 5, -1.01)
+    const vertical = this.#keep(letters.rotate(90, 0, 0))
+    return this.#move(vertical, at, [0, 0, turn])
+  }
+
+  #cylinder(radius: number, height: number, at: Vec3, turn?: Vec3) {
+    const cylinder = this.#keep(this.#cad.Manifold.cylinder(height, radius, radius, segments))
+    return this.#move(cylinder, at, turn)
+  }
+
+  #mount(x: number, y: number) {
+    const slot = this.#keep(this.#cad.Manifold.cube([10.3, 3.3, MOUNT_DEPTH + 1]))
+    return this.#move(slot, [x - 5.15, y - 1.65, TOP - MOUNT_DEPTH])
+  }
+
+  tray(tray: Tray) {
+    return this.#run(() => {
+      const { rows, columns, seats, layout } = tray
+      const side = -(columns * PITCH - GAP) / 2, front = -(rows * PITCH - GAP) / 2
+      const body = this.#blank(columns, rows)
+      const cuts: Manifold[] = []
+      for (const [i, seat] of seats.entries()) {
+        const { socket, center: [x, y], label: [lx, ly] } = seat
+        cuts.push(this.#mount(lx, ly))
+        if (layout === 'flat') {
+          cuts.push(this.#cylinder(cradleRadius(socket), socket.length + 0.5, [x, y, cradleAxis(socket)], [-90, 0, 0]))
+        } else {
+          const depth = wellDepth(socket)
+          cuts.push(this.#cylinder(wellRadius(socket), depth + 1, [x, y, TOP - depth]))
+        }
+
+        if (i === 0) cuts.push(this.#engrave(socket.size, [side - 0.01, front + 10.5, 12.875], -90))
+        else if (i === seats.length - 1) cuts.push(this.#engrave(socket.size, [-side + 0.01, front + 10.5, 12.875], 90))
+        else cuts.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0))
+      }
+      return this.#mesh(this.#keep(this.#cad.Manifold.difference([body, ...cuts])), 'tray')
+    })
+  }
+
+  label(text: string): [MeshData, MeshData] {
+    return this.#run(() => {
+      const body = this.#loft([{ z: 0, ring: rounded(18, LABEL_LENGTH, 1.5) },
+        { z: LABEL_HEIGHT - 0.4, ring: rounded(18, LABEL_LENGTH, 1.5) },
+        { z: LABEL_HEIGHT, ring: rounded(17.2, LABEL_LENGTH - 0.8, 1.1) }])
+      const slot = this.#loft([{ z: -1, ring: rect(5.15, 1.6) }, { z: 0, ring: rect(5.15, 1.6) },
+        { z: 2, ring: rect(5.95, 1.6) }])
+      const faceDown = (shape: Manifold) => this.#move(shape, [0, 0, LABEL_HEIGHT], [180, 0, 0])
+
+      const letters = this.#letters(text, 6, FIRST_LAYER, 16, LABEL_LENGTH - 2, LABEL_HEIGHT - FIRST_LAYER)
+      const background = this.#keep(this.#cad.Manifold.difference([body, slot, letters]))
+      return [this.#mesh(faceDown(background), `label ${text}`), this.#mesh(faceDown(letters), `lettering ${text}`)]
+    })
+  }
+
+  spring() {
+    return this.#run(() => this.#mesh(this.#extrude([springOutline as Vec2[]], 3, 0), 'spring'))
+  }
+
+  socket(socket: Socket) {
+    return this.#run(() => {
+      const depth = Math.min(5, socket.length / 2)
+      const solid = this.#cylinder(socket.diameter / 2, socket.length, [0, 0, 0])
+      const bore = this.#keep(this.#cad.Manifold.cylinder(depth + 1, socket.diameter * 0.375, socket.diameter * 0.375, 6))
+      return this.#mesh(this.#keep(solid.subtract(this.#move(bore, [0, 0, socket.length - depth]))), 'socket')
+    })
+  }
+}
+
+export const cradleAxis = (socket: Socket) => TOP + Math.max(0, Math.ceil(socket.diameter) - 30) / 2
+export const wellDepth = (socket: Socket) => Math.min(14, socket.length / 2)

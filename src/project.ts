@@ -1,0 +1,99 @@
+import { Geometry, cradleAxis, wellDepth } from './geometry'
+import { cradleRadius, pack, parseCsv } from './layout'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintObject } from './model'
+
+interface ProjectMeshes {
+  spring: MeshData
+  trays: Map<string, MeshData>
+  lettering: Map<string, [MeshData, MeshData]>
+  sockets: Map<string, MeshData>
+}
+
+export async function buildProject(geometry: Geometry, csv: string, previous?: ProjectMeshes,
+  buildLabels?: (sizes: string[]) => { started: Promise<void>; result: Promise<ProjectMeshes['lettering'] | undefined> }) {
+  const sets = parseCsv(csv)
+  const missing = new Set(sets.flatMap(set => set.sockets.map(socket => socket.size)))
+  for (const size of missing) if (previous?.lettering.has(size)) missing.delete(size)
+  const pending = missing.size >= 12 ? buildLabels?.([...missing]) : undefined
+  const meshes: MeshData[] = []
+  const instances: Instance[] = []
+  const labels: PrintGroup = { title: 'Labels', objects: [] }
+  const springs: PrintGroup = { title: 'Springs', objects: [] }
+  const trayGroups = new Map<string, PrintGroup>()
+  const trays = new Map<string, MeshData>()
+  const lettering = new Map<string, [MeshData, MeshData]>()
+  const sockets = new Map<string, MeshData>()
+  const spring = previous?.spring ?? geometry.spring()
+  const springObject = { name: 'Label spring', parts: [{ mesh: spring, filament: Filament.Spring }] }
+
+  // Let the label worker start before synchronous tray builds block this thread.
+  if (pending) await pending.started
+  const plans = sets.map(set => [...pack(set)].map(tray => {
+    if (Math.max(tray.columns, tray.rows) * PITCH - GAP > BED - 10) {
+      throw new Error(`${set.name || set.system} tray does not fit on the build plate`)
+    }
+    const trayKey = JSON.stringify(tray)
+    // Identical trays in one project keep distinct mesh IDs for export.
+    const first = !trays.has(trayKey)
+    const mesh = (first ? previous?.trays.get(trayKey) : undefined) ?? geometry.tray(tray)
+    if (first) trays.set(trayKey, mesh)
+    return { tray, mesh }
+  }))
+  const ready = await pending?.result
+
+  let y = 0, trayCount = 0
+  for (const [index, set] of sets.entries()) {
+    const title = set.name || set.system
+    const key = set.name ? `${set.system}:${set.name}` : ''
+    const group = trayGroups.get(key) ?? { title: set.name || 'Trays', objects: [] }
+    trayGroups.set(key, group)
+    const filament = set.system === 'metric' ? Filament.Metric : Filament.Imperial
+    const labelObjects = new Map<object, PrintObject>()
+    let x = 0, depth = 0
+    for (const { tray, mesh } of plans[index]) {
+      meshes.push(mesh)
+      trayCount++
+      group.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh, filament: Filament.Tray }] })
+      const dx = x - mesh.min[0], dy = y - mesh.min[1]
+      instances.push({ meshId: mesh.id, color: colors[Filament.Tray - 1], position: [dx, dy, 0] })
+      x += mesh.max[0] - mesh.min[0] + 0.5
+      depth = Math.max(depth, mesh.max[1] - mesh.min[1])
+
+      for (const seat of tray.seats) {
+        const socket = seat.socket
+        let pair = lettering.get(socket.size)
+        if (!pair) {
+          pair = previous?.lettering.get(socket.size) ?? ready?.get(socket.size) ?? geometry.label(socket.size)
+          lettering.set(socket.size, pair)
+          meshes.push(...pair)
+        }
+        const parts = [{ mesh: pair[0], filament }, { mesh: pair[1], filament: Filament.Text }]
+        labelObjects.set(socket, { name: `${title} label ${socket.size}`, parts })
+        const [lx, ly] = seat.label
+        for (const part of parts) {
+          instances.push({ meshId: part.mesh.id, color: colors[part.filament - 1], position: [dx + lx, dy + ly, TOP + LABEL_HEIGHT], rotation: [180, 0, 0] })
+        }
+
+        const socketKey = `${socket.diameter}:${socket.length}`
+        let envelope = sockets.get(socketKey)
+        if (!envelope) {
+          envelope = previous?.sockets.get(socketKey) ?? geometry.socket(socket)
+          sockets.set(socketKey, envelope)
+          meshes.push(envelope)
+        }
+        const flat = tray.layout === 'flat'
+        const z = flat ? cradleAxis(socket) - cradleRadius(socket) + socket.diameter / 2 : TOP - wellDepth(socket)
+        instances.push({ meshId: envelope.id, color: '#B8BDC4', position: [dx + seat.center[0], dy + seat.center[1], z],
+          rotation: flat ? [-90, 0, 0] : undefined, kind: 'socket' })
+      }
+    }
+    for (const socket of set.sockets) {
+      labels.objects.push(labelObjects.get(socket)!)
+      springs.objects.push(springObject)
+    }
+    y += depth + 10
+  }
+  const preview: Preview = { meshes, instances, trays: trayCount, sockets: springs.objects.length }
+  const cache: ProjectMeshes = { spring, trays, lettering, sockets }
+  return { preview, groups: [...trayGroups.values(), labels, springs], cache }
+}

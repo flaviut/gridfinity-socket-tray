@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/.direnv/
+__pycache__/
+/backup/
+*.3mf
+*.step
+.~*
