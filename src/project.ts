@@ -1,11 +1,11 @@
 import { Geometry, cradleAxis, wellDepth } from './geometry'
 import { cradleRadius, pack } from './layout'
-import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintObject, type SetInput } from './model'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput } from './model'
 
 interface ProjectMeshes {
-  spring: MeshData
-  trays: Map<string, MeshData>
-  lettering: Map<string, [MeshData, MeshData]>
+  spring: PrintMesh
+  trays: Map<string, PrintMesh>
+  lettering: Map<string, [PrintMesh, PrintMesh]>
   sockets: Map<string, MeshData>
 }
 
@@ -19,8 +19,8 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
   const labels: PrintGroup = { title: 'Labels', objects: [] }
   const springs: PrintGroup = { title: 'Springs', objects: [] }
   const trayGroups = new Map<string, PrintGroup>()
-  const trays = new Map<string, MeshData>()
-  const lettering = new Map<string, [MeshData, MeshData]>()
+  const trays: ProjectMeshes['trays'] = new Map()
+  const lettering: ProjectMeshes['lettering'] = new Map()
   const sockets = new Map<string, MeshData>()
   const spring = previous?.spring ?? geometry.spring()
   const springObject = { name: 'Label spring', parts: [{ mesh: spring, filament: Filament.Spring }] }
@@ -92,7 +92,14 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
     }
     y += depth + 10
   }
-  const preview: Preview = { meshes, instances, trays: trayCount, sockets: springs.objects.length }
+  const groups = [...trayGroups.values(), labels, springs]
+  let massGrams = 0
+  for (const group of groups) {
+    for (const object of group.objects) {
+      for (const { mesh } of object.parts) massGrams += mesh.massGrams
+    }
+  }
+  const preview: Preview = { meshes, instances, trays: trayCount, sockets: springs.objects.length, massGrams }
   const cache: ProjectMeshes = { spring, trays, lettering, sockets }
-  return { preview, groups: [...trayGroups.values(), labels, springs], cache }
+  return { preview, groups, cache }
 }

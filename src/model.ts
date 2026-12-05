@@ -47,8 +47,12 @@ export interface MeshData {
   max: Vec3
 }
 
+export interface PrintMesh extends MeshData {
+  massGrams: number
+}
+
 export interface Part {
-  mesh: MeshData
+  mesh: PrintMesh
   filament: Filament
 }
 
@@ -75,6 +79,7 @@ export interface Preview {
   instances: Instance[]
   trays: number
   sockets: number
+  massGrams: number
 }
 
 export type Request = { type: 'build'; sets: SetInput[] } | { type: 'export' }

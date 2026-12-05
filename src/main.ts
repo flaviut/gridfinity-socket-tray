@@ -227,8 +227,8 @@ async function receive({ data }: MessageEvent<Response>) {
 }
 
 async function show(preview: Preview, current: number) {
-  const { trays, sockets: count } = preview
-  let summary = `${trays} ${trays === 1 ? 'tray' : 'trays'} · ${count} ${count === 1 ? 'socket' : 'sockets'}`
+  const { trays, sockets: count, massGrams } = preview
+  let summary = `${trays} ${trays === 1 ? 'tray' : 'trays'} · ${count} ${count === 1 ? 'socket' : 'sockets'} · ≈${Math.round(massGrams)} g`
   canvas.hidden = false
   try {
     if (!viewer) {

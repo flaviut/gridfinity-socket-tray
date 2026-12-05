@@ -1,11 +1,14 @@
 import type { Font, PathCommand } from 'opentype.js'
-import type { Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
+import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
 import { cradleRadius, wellRadius } from './layout'
-import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type Socket, type Tray } from './model'
+import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type PrintMesh, type Socket, type Tray } from './model'
 import springOutline from './assets/spring-outline.json'
 
 const join = 4.75
 const segments = 96
+const shell = 1.2
+const infill = 0.10
+const plaGramsPerMm3 = 1.24 / 1000
 
 function rounded(width: number, depth: number, radius: number): Vec2[] {
   const ring: Vec2[] = []
@@ -131,6 +134,40 @@ export class Geometry {
     return { id: ++this.#id, vertices: new Float32Array(vertices), triangles: new Uint32Array(triangles), ...solid.boundingBox() }
   }
 
+  #printedMesh(solid: Manifold, name: string): PrintMesh {
+    const mesh = this.#mesh(solid, name)
+    const volume = solid.volume()
+    const core = Math.min(volume, this.#coreVolume(solid, mesh.min[2], mesh.max[2]))
+    return { ...mesh, massGrams: (volume - (1 - infill) * core) * plaGramsPerMm3 }
+  }
+
+  #coreVolume(solid: Manifold, bottom: number, top: number) {
+    const height = top - bottom - 2 * shell
+    if (height <= 0) return 0
+
+    const skinSamples = 3
+    const spacing = shell / skinSamples
+    const steps = Math.ceil(height / spacing)
+    const step = height / steps
+    let volume = 0
+    for (let i = 0; i < steps; i++) {
+      // Keep only areas covered through both skins, then inset for the walls.
+      const z = bottom + shell + (i + 0.5) * step
+      const slices: CrossSection[] = []
+      try {
+        for (let j = -skinSamples; j <= skinSamples; j++) slices.push(solid.slice(z + j * spacing))
+        const overlap = this.#cad.CrossSection.intersection(slices)
+        slices.push(overlap)
+        const inset = overlap.offset(-shell)
+        slices.push(inset)
+        volume += inset.area() * step
+      } finally {
+        for (const slice of slices) slice.delete()
+      }
+    }
+    return volume
+  }
+
   #loft(levels: { ring: Vec2[]; z: number }[]) {
     const n = levels[0].ring.length, top = n * (levels.length - 1)
     const vertices = levels.flatMap(({ ring, z }) => ring.flatMap(([x, y]) => [x, y, z]))
@@ -237,11 +274,11 @@ export class Geometry {
         else if (i === seats.length - 1) cuts.push(this.#engrave(socket.size, [-side + 0.01, front + 10.5, 12.875], 90))
         else cuts.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0))
       }
-      return this.#mesh(this.#keep(this.#cad.Manifold.difference([body, ...cuts])), 'tray')
+      return this.#printedMesh(this.#keep(this.#cad.Manifold.difference([body, ...cuts])), 'tray')
     })
   }
 
-  label(text: string): [MeshData, MeshData] {
+  label(text: string): [PrintMesh, PrintMesh] {
     return this.#run(() => {
       const body = this.#loft([{ z: 0, ring: rounded(18, LABEL_LENGTH, 1.5) },
         { z: LABEL_HEIGHT - 0.4, ring: rounded(18, LABEL_LENGTH, 1.5) },
@@ -252,12 +289,12 @@ export class Geometry {
 
       const letters = this.#letters(text, 6, FIRST_LAYER, 16, LABEL_LENGTH - 2, LABEL_HEIGHT - FIRST_LAYER)
       const background = this.#keep(this.#cad.Manifold.difference([body, slot, letters]))
-      return [this.#mesh(faceDown(background), `label ${text}`), this.#mesh(faceDown(letters), `lettering ${text}`)]
+      return [this.#printedMesh(faceDown(background), `label ${text}`), this.#printedMesh(faceDown(letters), `lettering ${text}`)]
     })
   }
 
   spring() {
-    return this.#run(() => this.#mesh(this.#extrude([springOutline as Vec2[]], 3, 0), 'spring'))
+    return this.#run(() => this.#printedMesh(this.#extrude([springOutline as Vec2[]], 3, 0), 'spring'))
   }
 
   socket(socket: Socket) {
