@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import { prebuilt, rows as defaults } from 'virtual:default-project'
+  import { fetchPreview } from './preview-file'
   import { columns, hasCells, parseCells, parseCsv, validateRows, writeCsv, type SocketRow } from './layout'
   import type { Preview, Request, Response } from './model'
   import type { Viewer } from './preview'
 
   const storageKey = 'gridfinity-socket-gen:rows:v1'
-  const catalogs = import.meta.glob<string>('../presets/*.csv', { eager: true, import: 'default', query: '?raw' })
-  const defaults = Object.values(catalogs).flatMap(parseCsv)
   const presets = Map.groupBy(defaults, row => row.set ?? '')
   for (const [name, entries] of presets) {
     if (!name || entries.some(row => row.size?.includes('?'))) presets.delete(name)
@@ -25,9 +25,10 @@
 
   let viewer: Viewer | undefined
   let worker: Worker | undefined
+  let fetching: AbortController | undefined
   let version = $state(0)
   let active = $state<number>()
-  let shown = $state<{ version: number; summary: string }>()
+  let shown = $state<{ version: number; summary: string; fileUrl?: string }>()
   let status = $state('')
   let canvasVisible = $state(false)
   let socketsEnabled = $state(false)
@@ -41,6 +42,7 @@
     return () => {
       version++
       clearTimeout(timer)
+      fetching?.abort()
       worker?.terminate()
       worker = undefined
     }
@@ -61,7 +63,7 @@
     } catch {
       // Fall back to the catalog if storage is unavailable or invalid.
     }
-    if (!Array.isArray(saved)) return defaults.map(row => ({ ...row }))
+    if (!Array.isArray(saved)) return defaults.length ? defaults.map(row => ({ ...row })) : [{}]
 
     const restored = saved.flatMap((entry: unknown) => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
@@ -206,13 +208,13 @@
     }
   }
 
-  function saveFile(name: string, blob: Blob) {
-    const url = URL.createObjectURL(blob)
+  function saveFile(name: string, file: Blob | string) {
+    const url = typeof file === 'string' ? file : URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url
     link.download = name
     link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    if (typeof file !== 'string') setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   function downloadCsv() {
@@ -220,12 +222,19 @@
   }
 
   function downloadModel() {
+    if (shown?.fileUrl) return saveFile('sockets.3mf', shown.fileUrl)
+
     status = 'Preparing 3MF…'
     send({ type: 'export' })
   }
 
   function changed() {
     version++
+    if (fetching) {
+      fetching.abort()
+      fetching = undefined
+      active = undefined
+    }
     sheetError = undefined
     clearTimeout(timer)
     timer = undefined
@@ -249,6 +258,37 @@
   function build() {
     if (!buildSets.length || active !== undefined || started === version) return
     started = version
+    if (prebuilt && JSON.stringify(buildSets) === prebuilt.key) {
+      void showDefault(prebuilt.previewUrl, prebuilt.fileUrl)
+      return
+    }
+
+    buildInWorker()
+  }
+
+  async function showDefault(previewUrl: string, fileUrl: string) {
+    const request = fetching = new AbortController()
+    const current = active = version
+    status = 'Loading preview…'
+    try {
+      const preview = await fetchPreview(previewUrl, request.signal)
+      if (request.signal.aborted) return
+
+      await show(preview, current, fileUrl)
+    } catch {
+      if (request.signal.aborted) return
+
+      fetching = undefined
+      buildInWorker()
+      return
+    }
+    if (request.signal.aborted) return
+
+    fetching = undefined
+    finish()
+  }
+
+  function buildInWorker() {
     status = 'Generating preview…'
     send({ type: 'build', sets: buildSets })
   }
@@ -283,7 +323,7 @@
     if (worker) finish()
   }
 
-  async function show(preview: Preview, current: number) {
+  async function show(preview: Preview, current: number, fileUrl?: string) {
     const { trays, sockets: count, massGrams } = preview
     let summary = `${trays} ${trays === 1 ? 'tray' : 'trays'} · ${count} ${count === 1 ? 'socket' : 'sockets'} · ≈${Math.round(massGrams)} g`
     canvasVisible = true
@@ -304,7 +344,7 @@
       socketsEnabled = false
       summary += ' · 3D preview unavailable'
     }
-    shown = { version: current, summary }
+    shown = { version: current, summary, fileUrl }
     status = summary
   }
 

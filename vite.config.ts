@@ -1,5 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, type Plugin } from 'vite'
+import { prebuild } from './prebuild.ts'
 
 function sharedSite(): Plugin {
   return {
@@ -26,7 +27,7 @@ function sharedSite(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [svelte(), sharedSite()],
+  plugins: [svelte(), sharedSite(), prebuild()],
   base: './',
   input: ['index.html', 'submit-preset.html'],
   build: { target: 'es2026', cssTarget: 'esnext' },

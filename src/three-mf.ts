@@ -79,17 +79,17 @@ function settings() {
 
 const meta = (key: string, value: string | number) => `<metadata key="${key}" value="${esc(String(value))}"/>`
 
-function pack3mf(model: string, config: string) {
+function pack3mf(model: string, config: string, mtime?: Date) {
   return zipSync({
     [modelPath]: strToU8(`${xml}${model}`),
     [configPath]: strToU8(`${xml}${config}`),
     [settingsPath]: strToU8(settings()),
     '[Content_Types].xml': strToU8(`${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Override PartName="/${settingsPath}" ContentType="application/json"/><Override PartName="/${configPath}" ContentType="application/xml"/></Types>`),
     '_rels/.rels': strToU8(`${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rel1" Target="/${modelPath}" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`),
-  }, { level: 6 })
+  }, { level: 6, mtime })
 }
 
-export function exportProject(groups: PrintGroup[]) {
+export function exportProject(groups: PrintGroup[], mtime?: Date) {
   const layout = [...plates(groups)]
   const cols = Math.ceil(Math.sqrt(layout.length)), stride = BED * 1.2
   const resources: string[] = [], items: string[] = [], objects: string[] = [], configs: string[] = []
@@ -119,5 +119,5 @@ export function exportProject(groups: PrintGroup[]) {
   }
 
   const model = `<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter" xml:lang="en-US" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">OrcaSlicer-${version}</metadata><metadata name="OrcaSlicer">${version}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${resources.join('')}</resources><build>${items.join('')}</build></model>`
-  return pack3mf(model, `<config>${objects.join('')}${configs.join('')}</config>`)
+  return pack3mf(model, `<config>${objects.join('')}${configs.join('')}</config>`, mtime)
 }
