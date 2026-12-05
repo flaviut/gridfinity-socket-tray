@@ -2,14 +2,34 @@ import { createHash } from 'node:crypto'
 import { globSync, readFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import Module from 'manifold-3d'
+import Module, { type ManifoldToplevel } from 'manifold-3d'
 import opentype from 'opentype.js'
 import type { Plugin } from 'vite'
 import { Geometry } from './src/geometry.ts'
 import { parseCsv, validateRows } from './src/layout.ts'
+import { Filament, type MeshData } from './src/model.ts'
 import { encodePreview, projectKey } from './src/preview-file.ts'
 import { buildProject } from './src/project.ts'
 import { exportProject } from './src/three-mf.ts'
+
+function simplifyMesh(cad: ManifoldToplevel, mesh: MeshData, tolerance: number): MeshData {
+  const original = new cad.Manifold(new cad.Mesh({ numProp: 3, vertProperties: mesh.vertices, triVerts: mesh.triangles }))
+  try {
+    if (original.status() !== 'NoError' || original.isEmpty()) return mesh
+
+    const simplified = original.simplify(tolerance)
+    try {
+      if (simplified.status() !== 'NoError' || simplified.isEmpty()) return mesh
+
+      const { vertProperties, triVerts } = simplified.getMesh()
+      return { ...mesh, vertices: vertProperties, triangles: triVerts }
+    } finally {
+      simplified.delete()
+    }
+  } finally {
+    original.delete()
+  }
+}
 
 async function generate(root: string, watch?: (path: string) => void) {
   const presets = globSync('presets/*.csv', { cwd: root }).sort()
@@ -30,6 +50,9 @@ async function generate(root: string, watch?: (path: string) => void) {
   cad.setup()
   const geometry = new Geometry(cad, opentype.parse(Uint8Array.from(font).buffer))
   const { preview, groups } = await buildProject(geometry, sets)
+  const lettering = new Set(groups.flatMap(group => group.objects.flatMap(({ parts }) =>
+    parts.filter(({ filament }) => filament === Filament.Text).map(({ mesh }) => mesh.id))))
+  preview.meshes = preview.meshes.map(mesh => simplifyMesh(cad, mesh, lettering.has(mesh.id) ? 0.03 : 0.15))
   return {
     rows,
     key: projectKey(sets),
