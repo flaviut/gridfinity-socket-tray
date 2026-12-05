@@ -19,12 +19,15 @@ body {
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 main { display: grid; grid-template-columns: minmax(0, 41rem) minmax(0, 1fr); gap: 1rem; }
 section { min-width: 0; }
+#preset-guide { display: block; max-width: 42rem; }
+#preset-guide li + li { margin-top: .6rem; }
 #setup { display: grid; gap: .6rem; align-content: start; }
-button, select { font: inherit; border: 1px solid var(--border); border-radius: .35rem; background: var(--control); }
-button, #preset { padding: .45rem .65rem; }
+button, select, #submit-preset { font: inherit; border: 1px solid var(--border); border-radius: .35rem; background: var(--control); }
+button, #preset, #submit-preset { padding: .45rem .65rem; }
+#submit-preset { color: inherit; text-decoration: none; }
 button:not(:disabled), summary { cursor: pointer; }
 #download:not(:disabled) { background: #a2e4b2; border-color: #a2e4b2; color: #142a1b; }
-:is(button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+:is(button, select, input, summary, #submit-preset):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .sheet { overflow: auto; max-height: 58vh; border: 1px solid var(--border); border-radius: .35rem; background: var(--panel); }
 .sheet table {
   display: grid;

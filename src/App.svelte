@@ -332,7 +332,7 @@
       {/each}
     </select>
     <button id="add-preset" type="button" disabled={!presetName} onclick={addPreset}>Add preset</button>
-    <a id="submit-preset" href="https://github.com/flaviut/gridfinity-socket-tray/new/main/presets" target="_blank" rel="noopener">Submit a preset</a>
+    <a id="submit-preset" href="./submit-preset.html">Submit a preset</a>
   </div>
   <div class="toolbar">
     <label for="import">Import CSV</label>
