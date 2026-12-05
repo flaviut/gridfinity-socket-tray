@@ -2,50 +2,87 @@ import Papa from 'papaparse'
 import type { Vec2 } from 'manifold-3d'
 import { GAP, LABEL_LENGTH, PITCH, type Layout, type SetInput, type Socket, type Tray } from './model'
 
-const required = 'system,size,diameter_mm,length_mm'
-const headers = ['', ',set', ',layout', ',set,layout'].map(extra => required + extra)
+const systems = ['metric', 'imperial'] as const
+const layouts = ['flat', 'upright'] as const
+export const columns = [
+  { key: 'system', label: 'System', choices: systems },
+  { key: 'size', label: 'Size' },
+  { key: 'diameter_mm', label: 'Diameter (mm)', inputMode: 'decimal' },
+  { key: 'length_mm', label: 'Length (mm)', inputMode: 'decimal' },
+  { key: 'set', label: 'Set' },
+  { key: 'layout', label: 'Layout', choices: layouts },
+] as const
+
+type Column = typeof columns[number]['key']
+export type SocketRow = Partial<Record<Column, string>>
+type CellError = { row: number; column: Column; message: string }
+
+export function parseCells(text: string, delimiter: ',' | '\t') {
+  const { data, errors } = Papa.parse<string[]>(text, { delimiter })
+  if (errors.length) throw new Error(errors[0].message)
+  return data
+}
+
+export function parseCsv(text: string): SocketRow[] {
+  const data = parseCells(text, ',')
+  const header = data.shift() ?? []
+  const keys = columns.map(({ key }) => key)
+  const required = keys.slice(0, 4).join(',')
+  const headers = ['', ',set', ',layout', ',set,layout'].map(extra => required + extra)
+  if (!headers.includes(header.join(','))) throw new Error(`Expected header: ${required}[,set][,layout]`)
+
+  const rows: SocketRow[] = []
+  for (const [index, record] of data.entries()) {
+    if (!record.some(value => value.trim())) continue
+    if (record.length !== header.length) throw new Error(`CSV row ${index + 2}: Expected ${header.length} columns`)
+
+    const row: SocketRow = {}
+    for (const key of keys) {
+      const value = record[header.indexOf(key)]
+      if (value !== undefined) row[key] = value.trim()
+    }
+    rows.push(row)
+  }
+  if (!rows.length) throw new Error('CSV contains no sockets')
+  return rows
+}
+
+export function validateRows(rows: SocketRow[]) {
+  const groups = new Map<string, SetInput>()
+  const errors: CellError[] = []
+  for (const [index, row] of rows.entries()) {
+    if (!Object.values(row).some(value => value.trim())) continue
+
+    const system = systems.find(value => value === row.system?.trim())
+    const size = row.size?.trim()
+    const diameter = number(row.diameter_mm?.trim() ?? '')
+    const length = number(row.length_mm?.trim() ?? '')
+    const layoutText = row.layout?.trim()
+    const layout = layouts.find(value => value === layoutText)
+    const before = errors.length
+    const fail = (column: Column, message: string) => errors.push({ row: index, column, message })
+    if (!system) fail('system', 'Choose metric or imperial.')
+    if (!size) fail('size', 'Enter a socket size.')
+    if (!Number.isFinite(diameter) || Math.ceil(diameter) < 12) fail('diameter_mm', 'Outside diameter must round up to at least 12 mm.')
+    if (!Number.isFinite(length) || length <= 0) fail('length_mm', 'Length must be a positive number.')
+    if (layoutText && !layout) fail('layout', 'Choose flat or upright, or leave layout blank.')
+    if (errors.length !== before || !system || !size) continue
+
+    const name = row.set?.trim() ?? ''
+    const key = `${system}:${name}`
+    const group: SetInput = groups.get(key) ?? { system, name, sockets: [] }
+    group.sockets.push({ size, diameter, length, layout })
+    groups.set(key, group)
+  }
+  return { sets: [...groups.values()], errors }
+}
+
 const halfPitch = PITCH / 2
 const wellRim = 0.6
 const wellWeb = 1.2
 const labelOffset = LABEL_LENGTH / 2 + 1.5
 const labelLip = labelOffset + LABEL_LENGTH / 2 + wellWeb
 const middleLabel = labelOffset + LABEL_LENGTH + wellWeb
-
-export function parseCsv(text: string): SetInput[] {
-  const { data, errors } = Papa.parse<string[]>(text, { delimiter: ',' })
-  if (errors.length) throw new Error(errors[0].message)
-  const header = data.shift() ?? []
-  if (!headers.includes(header.join(','))) throw new Error(`Expected header: ${required}[,set][,layout]`)
-
-  const groups = new Map<string, SetInput>()
-  for (const [index, record] of data.entries()) {
-    const row = record.map(value => value.trim())
-    if (!row.some(Boolean)) continue
-
-    const fail = (message: string): never => { throw new Error(`CSV row ${index + 2}: ${message}`) }
-    if (row.length !== header.length) fail(`Expected ${header.length} columns`)
-    const [system, size, dia, len] = row
-    if (system !== 'metric' && system !== 'imperial') throw new Error(`CSV row ${index + 2}: System must be metric or imperial`)
-    const diameter = number(dia)
-    const length = number(len)
-    if (!Number.isFinite(diameter) || Math.ceil(diameter) < 12) fail('Rounded outside diameter must be at least 12 mm')
-    if (!Number.isFinite(length) || length <= 0) fail('Length must be positive and finite')
-    if (!size) fail('Size must not be empty')
-
-    const name = row[header.indexOf('set')] ?? ''
-    const layout = row[header.indexOf('layout')] || undefined
-    if (layout !== undefined && layout !== 'flat' && layout !== 'upright') {
-      throw new Error(`CSV row ${index + 2}: Layout must be flat or upright`)
-    }
-
-    const key = `${system}:${name}`
-    const group: SetInput = groups.get(key) ?? { system, name, sockets: [] }
-    group.sockets.push({ size, diameter, length, layout })
-    groups.set(key, group)
-  }
-  if (!groups.size) throw new Error('CSV contains no sockets')
-  return [...groups.values()]
-}
 
 function number(text: string) {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ? Number(text) : NaN

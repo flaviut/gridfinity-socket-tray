@@ -84,7 +84,7 @@ scope.onmessage = async ({ data }: MessageEvent<Request | LabelRequest>) => {
     groups = undefined
     const cad = await (geometry ??= load())
     const buildLabels = navigator.hardwareConcurrency > 2 ? queueLabels : undefined
-    const result = await buildProject(cad, data.csv, cache, buildLabels)
+    const result = await buildProject(cad, data.sets, cache, buildLabels)
     groups = result.groups
     cache = result.cache
     send({ type: 'preview', preview: result.preview })

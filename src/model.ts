@@ -77,6 +77,6 @@ export interface Preview {
   sockets: number
 }
 
-export type Request = { type: 'build'; csv: string } | { type: 'export' }
+export type Request = { type: 'build'; sets: SetInput[] } | { type: 'export' }
 export type Response = { type: 'preview'; preview: Preview } |
   { type: 'file'; data: Uint8Array<ArrayBuffer> } | { type: 'error'; message: string }

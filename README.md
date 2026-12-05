@@ -4,17 +4,15 @@ Generate 3D-printable Gridfinity trays for your socket sets. Preview the assembl
 
 ## Generate a project
 
-Import or paste a CSV with one row per socket, including duplicates:
+Enter one row per socket, including duplicates, or select a product and click **Add preset**. Preset rows are editable. You can also paste cells from a spreadsheet or replace the table with a CSV using this header:
 
 ```csv
 system,size,diameter_mm,length_mm,set,layout
-metric,10,14,25,Short metric,upright
-metric,10,22,78,Deep impact,flat
 ```
 
-- Use `metric` or `imperial` for `system`. `size` is the label text (for example, `10` or `7/16`). Measure the outside diameter and overall length in millimeters. The diameter must round up to at least 12 mm.
-- `set` is optional. Without it, each measurement system is one set.
-- Set `layout` to `flat` or `upright` for each socket. A set can use both, but each tray uses only one. Blank layouts inherit the set’s layout if it specifies only one, or use `flat` otherwise.
+Use `metric` or `imperial` for the system and enter the label text in Size (for example, `10` or `7/16`). Measure the outside diameter and overall length in millimeters. The diameter must round up to at least 12 mm.
+
+Set and Layout are optional. Unnamed sockets are grouped by measurement system. With **Auto** (blank in CSV), a socket inherits its set’s layout if the set uses only one; otherwise it uses `flat`.
 
 The preview updates automatically. Select **Download 3MF**, then open the project in OrcaSlicer, choose your printer, and configure filament changes before slicing. After printing, press a spring into each tray slot and snap the label onto it.
 

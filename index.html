@@ -11,16 +11,25 @@
   <main>
     <section id="setup" aria-label="Socket project">
       <div class="toolbar">
+        <label for="preset">Socket preset</label>
+        <select id="preset"><option value="">Choose a product</option></select>
+        <button id="add-preset" type="button" disabled>Add preset</button>
+      </div>
+      <div class="toolbar">
         <label for="import">Import CSV</label>
         <input id="import" type="file" accept=".csv,text/csv">
       </div>
-      <label for="csv">Socket CSV</label>
-      <textarea id="csv" rows="10" wrap="off" spellcheck="false">system,size,diameter_mm,length_mm,set,layout
-imperial,7/16,17.2,33,SAE,flat
-imperial,1/2,19,41,SAE,flat
-metric,10,14,25,Short metric,upright
-metric,12,16,28,Short metric,upright</textarea>
-      <button id="download" type="button" disabled>Download 3MF</button>
+      <div class="sheet">
+        <table role="table" aria-label="Sockets">
+          <thead role="rowgroup"><tr id="columns" role="row"></tr></thead>
+          <tbody id="rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+      <p id="sheet-error" role="status"></p>
+      <div class="toolbar">
+        <button id="add-row" type="button">Add row</button>
+        <button id="download" type="button" disabled>Download 3MF</button>
+      </div>
     </section>
     <section id="preview" aria-label="Project preview">
       <div class="toolbar">

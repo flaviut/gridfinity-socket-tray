@@ -1,6 +1,6 @@
 import { Geometry, cradleAxis, wellDepth } from './geometry'
-import { cradleRadius, pack, parseCsv } from './layout'
-import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintObject } from './model'
+import { cradleRadius, pack } from './layout'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintObject, type SetInput } from './model'
 
 interface ProjectMeshes {
   spring: MeshData
@@ -9,9 +9,8 @@ interface ProjectMeshes {
   sockets: Map<string, MeshData>
 }
 
-export async function buildProject(geometry: Geometry, csv: string, previous?: ProjectMeshes,
+export async function buildProject(geometry: Geometry, sets: SetInput[], previous?: ProjectMeshes,
   buildLabels?: (sizes: string[]) => { started: Promise<void>; result: Promise<ProjectMeshes['lettering'] | undefined> }) {
-  const sets = parseCsv(csv)
   const missing = new Set(sets.flatMap(set => set.sockets.map(socket => socket.size)))
   for (const size of missing) if (previous?.lettering.has(size)) missing.delete(size)
   const pending = missing.size >= 12 ? buildLabels?.([...missing]) : undefined
