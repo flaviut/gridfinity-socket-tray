@@ -244,6 +244,82 @@ export class Geometry {
     return this.#move(vertical, at, [0, 0, turn])
   }
 
+  #wrap(text: string, size: number, width: number, height: number, leading: number) {
+    const words = text.normalize('NFC').trim().split(/\s+/)
+    const space = this.#font.getAdvanceWidth(' ', size, { kerning: false })
+    const prefix = [0]
+    for (const word of words) prefix.push(prefix.at(-1)! + this.#font.getAdvanceWidth(word, size, { kerning: false }))
+    const lineWidth = (from: number, to: number) => prefix[to] - prefix[from] + (to - from - 1) * space
+
+    const n = words.length
+    const maxLines = Math.min(n, 6)
+    const step = size * leading
+    let bestScale = -1
+    let bestLines = [words.join(' ')]
+    for (let count = 1; count <= maxLines; count++) {
+      const dp = Array.from({ length: count + 1 }, () => Array<number>(n + 1).fill(Infinity))
+      const prev = Array.from({ length: count + 1 }, () => Array<number>(n + 1).fill(0))
+      dp[0][0] = 0
+      for (let k = 1; k <= count; k++) {
+        for (let i = k; i <= n; i++) {
+          for (let j = k - 1; j < i; j++) {
+            const candidate = Math.max(dp[k - 1][j], lineWidth(j, i))
+            if (candidate < dp[k][i]) {
+              dp[k][i] = candidate
+              prev[k][i] = j
+            }
+          }
+        }
+      }
+      const maxW = dp[count][n]
+      const totalH = (count - 1) * step + size
+      const scale = Math.min(1, maxW > 0 ? width / maxW : 1, height / totalH)
+      if (scale > bestScale + 1e-6) {
+        bestScale = scale
+        bestLines = []
+        for (let k = count, i = n; k >= 1; k--) {
+          const j = prev[k][i]
+          bestLines.unshift(words.slice(j, i).join(' '))
+          i = j
+        }
+      }
+    }
+    return bestLines
+  }
+
+  #engraveBottom(text: string, x: number, y: number) {
+    const size = 8, width = 28, height = 28, leading = 1.25, depth = FIRST_LAYER
+    const lines = this.#wrap(text, size, width, height, leading)
+    const step = size * leading
+    const rings: Vec2[][] = []
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    for (const [index, line] of lines.entries()) {
+      const path = this.#font.getPath(line, 0, 0, size, { kerning: false })
+      const lineRings = contours(path.commands)
+      if (!lineRings.length) continue
+
+      const { x1, x2 } = path.getBoundingBox()
+      const lineCx = (x1 + x2) / 2, lineY = -index * step
+      for (const ring of lineRings) {
+        const shifted: Vec2[] = ring.map(([px, py]) => {
+          const sx = px - lineCx, sy = py + lineY
+          if (sx < minX) minX = sx
+          if (sx > maxX) maxX = sx
+          if (sy < minY) minY = sy
+          if (sy > maxY) maxY = sy
+          return [sx, sy]
+        })
+        rings.push(shifted)
+      }
+    }
+    if (!rings.length) throw new Error(`No printable outline for ${JSON.stringify(text)}`)
+
+    const scale = Math.min(1, width / (maxX - minX), height / (maxY - minY))
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+    const letters = this.#extrude(rings.map(ring => ring.map(([px, py]) => [(px - cx) * scale, (py - cy) * scale])), depth + 0.01, -depth)
+    return this.#move(letters, [x, y, 0], [180, 0, 0])
+  }
+
   #cylinder(radius: number, height: number, at: Vec3, turn?: Vec3) {
     const cylinder = this.#keep(this.#cad.Manifold.cylinder(height, radius, radius, segments))
     return this.#move(cylinder, at, turn)
@@ -256,10 +332,11 @@ export class Geometry {
 
   tray(tray: Tray) {
     return this.#run(() => {
-      const { rows, columns, seats, layout } = tray
+      const { rows, columns, seats, layout, set } = tray
       const side = -(columns * PITCH - GAP) / 2, front = -(rows * PITCH - GAP) / 2
       const body = this.#blank(columns, rows)
       const cuts: Manifold[] = []
+      if (set) cuts.push(this.#engraveBottom(set, -(columns - 1) / 2 * PITCH, -(rows - 1) / 2 * PITCH))
       for (const [i, seat] of seats.entries()) {
         const { socket, center: [x, y], label: [lx, ly] } = seat
         cuts.push(this.#mount(lx, ly))

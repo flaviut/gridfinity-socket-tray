@@ -34,6 +34,7 @@ export interface Seat {
 }
 
 export interface Tray {
+  set: string
   layout: Layout
   rows: number
   columns: number

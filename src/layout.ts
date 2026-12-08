@@ -89,9 +89,10 @@ export function validateRows(rows: SocketRow[]) {
 const halfPitch = PITCH / 2
 const wellRim = 0.6
 const wellWeb = 1.2
-const labelOffset = LABEL_LENGTH / 2 + 1.5
-const labelLip = labelOffset + LABEL_LENGTH / 2 + wellWeb
-const middleLabel = labelOffset + LABEL_LENGTH + wellWeb
+const labelGap = 0.5
+const labelOffset = LABEL_LENGTH / 2 + labelGap
+const labelLip = labelOffset + LABEL_LENGTH / 2 + labelGap
+const middleLabel = labelOffset + LABEL_LENGTH + labelGap
 
 function number(text: string) {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ? Number(text) : NaN
@@ -117,13 +118,15 @@ const halfWidth = (socket: Socket) => Math.ceil(socket.diameter) <= 19
 export const wellRadius = (socket: Socket) => (socket.diameter + 0.3) / 2
 export const cradleRadius = (socket: Socket) => (Math.ceil(socket.diameter) + (halfWidth(socket) ? 0.3 : 0.5)) / 2
 
-function flat(sockets: Socket[]): Tray {
+type TrayPlan = Omit<Tray, 'set'>
+
+function flat(sockets: Socket[]): TrayPlan {
   const rows = Math.max(...sockets.map(socket => Math.ceil((socket.length + 14) / PITCH)))
   const columns = Math.max(...sockets.map(socket => cells(2 * cradleRadius(socket) + 1)))
   const front = -(rows * PITCH - GAP) / 2
   const xs = sockets.length === 1 ? [0] : [-halfPitch / 2, halfPitch / 2]
   return { layout: 'flat', rows, columns, seats: sockets.map((socket, i) => ({
-    socket, center: [xs[i], front + 10], label: [xs[i], front + 5],
+    socket, center: [xs[i], front + labelLip], label: [xs[i], front + labelOffset],
   })) }
 }
 
@@ -144,7 +147,7 @@ function pair(a: Socket, b: Socket): Vec2[] | undefined {
 
 function triple(sockets: Socket[]): Vec2[] | undefined {
   const half = (PITCH - GAP) / 2, edge = half - wellRim
-  const front = -half + middleLabel + LABEL_LENGTH / 2 + wellWeb
+  const front = -half + middleLabel + LABEL_LENGTH / 2 + labelGap
   const [left, middle, right] = sockets.map(wellRadius)
   if (2 * Math.max(left, middle, right) > edge - front) return
 
@@ -157,7 +160,7 @@ function triple(sockets: Socket[]): Vec2[] | undefined {
   }
 }
 
-function upright(sockets: Socket[], centers: Vec2[], rows = 1, columns = 1): Tray {
+function upright(sockets: Socket[], centers: Vec2[], rows = 1, columns = 1): TrayPlan {
   const front = -(rows * PITCH - GAP) / 2
   const y = front + labelOffset
   const labels: Vec2[] = sockets.length === 1 ? [[0, y]] : [[-halfPitch / 2, y], [halfPitch / 2, y]]
@@ -179,10 +182,12 @@ export function* pack(input: SetInput): Generator<Tray> {
     groups.set(layout, group)
   }
 
-  for (const [layout, sockets] of groups) yield* packLayout(sockets.sort(compare), layout)
+  for (const [layout, sockets] of groups) {
+    for (const tray of packLayout(sockets.sort(compare), layout)) yield { set: input.name, ...tray }
+  }
 }
 
-function* packLayout(sockets: Socket[], layout: Layout): Generator<Tray> {
+function* packLayout(sockets: Socket[], layout: Layout): Generator<TrayPlan> {
   for (let i = 0; i < sockets.length;) {
     const socket = sockets[i++]
     const next = sockets[i]
