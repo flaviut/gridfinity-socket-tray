@@ -18,13 +18,13 @@ The preview updates automatically. Select **Download 3MF**, then open the projec
 
 ## Run locally or host
 
-With Node.js 24:
+With Node.js 24 and pnpm:
 
 ```sh
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-Run `npm run build` and publish `dist/` to any static web host.
+Run `pnpm build` and publish `dist/` to any static web host.
 
 Inspired by snjames316's [universal socket tray](https://makerworld.com/en/models/654881-universal-socket-tray-112mm-length-3x-grid) and [snap-fit labels](https://makerworld.com/en/models/548436-snap-fit-labels-for-my-universal-tool-trays).

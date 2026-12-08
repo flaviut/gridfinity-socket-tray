@@ -2,6 +2,7 @@
   "name": "gridfinity-socket-tray",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev": "vite",
     "build": "svelte-check --tsgo --tsconfig ./tsconfig.json && vite build",
