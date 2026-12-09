@@ -6,6 +6,7 @@ import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
 const join = 4.75
 const segments = 96
+const catchDepth = 2
 const shell = 1.2
 const infill = 0.10
 const plaGramsPerMm3 = 1.24 / 1000
@@ -325,9 +326,17 @@ export class Geometry {
     return this.#move(cylinder, at, turn)
   }
 
+  #springPocket(mouthZ: number, chamfer = 0) {
+    const throat = rect(5.15, 1.6)
+    const levels = [{ z: 0, ring: rect(5.95, 1.6) }, { z: catchDepth, ring: throat }]
+    const mouth = rect(5.15 + chamfer, 1.6)
+    if (chamfer) levels.push({ z: mouthZ - chamfer, ring: throat }, { z: mouthZ, ring: mouth })
+    levels.push({ z: mouthZ + 1, ring: mouth })
+    return this.#loft(levels)
+  }
+
   #mount(x: number, y: number) {
-    const slot = this.#keep(this.#cad.Manifold.cube([10.3, 3.3, MOUNT_DEPTH + 1]))
-    return this.#move(slot, [x - 5.15, y - 1.65, TOP - MOUNT_DEPTH])
+    return this.#move(this.#springPocket(MOUNT_DEPTH, 0.4), [x, y, TOP - MOUNT_DEPTH])
   }
 
   tray(tray: Tray) {
@@ -360,8 +369,8 @@ export class Geometry {
       const body = this.#loft([{ z: 0, ring: rounded(18, LABEL_LENGTH, 1.5) },
         { z: LABEL_HEIGHT - 0.4, ring: rounded(18, LABEL_LENGTH, 1.5) },
         { z: LABEL_HEIGHT, ring: rounded(17.2, LABEL_LENGTH - 0.8, 1.1) }])
-      const slot = this.#loft([{ z: -1, ring: rect(5.15, 1.6) }, { z: 0, ring: rect(5.15, 1.6) },
-        { z: 2, ring: rect(5.95, 1.6) }])
+      // The spring is symmetric; the label catches its opposite end.
+      const slot = this.#move(this.#springPocket(catchDepth), [0, 0, catchDepth], [180, 0, 0])
       const faceDown = (shape: Manifold) => this.#move(shape, [0, 0, LABEL_HEIGHT], [180, 0, 0])
 
       const letters = this.#letters(text, 12, FIRST_LAYER, 16, LABEL_LENGTH - 2, LABEL_HEIGHT - FIRST_LAYER)
