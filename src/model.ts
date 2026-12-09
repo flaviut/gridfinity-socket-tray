@@ -8,7 +8,7 @@ export const MOUNT_DEPTH = 6
 export const LABEL_LENGTH = 9
 export const LABEL_HEIGHT = 3
 export const FIRST_LAYER = 0.2
-export const colors = ['#FFFFFF', '#214482', '#292929', '#F47B26', '#356A45']
+export const colors = ['#FFFFFF', '#C1272D', '#214482', '#F47B26', '#356A45']
 
 export const Filament = { Text: 1, Imperial: 2, Metric: 3, Spring: 4, Tray: 5 } as const
 export type Filament = (typeof Filament)[keyof typeof Filament]

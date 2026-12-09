@@ -1,6 +1,6 @@
 import { Geometry, cradleAxis, wellDepth } from './geometry.ts'
 import { cradleRadius, pack } from './layout.ts'
-import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput } from './model.ts'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput, type System } from './model.ts'
 
 interface ProjectMeshes {
   spring: PrintMesh
@@ -16,9 +16,12 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
   const pending = missing.size >= 12 ? buildLabels?.([...missing]) : undefined
   const meshes: MeshData[] = []
   const instances: Instance[] = []
-  const labels: PrintGroup = { title: 'Labels', objects: [] }
+  const trayGroup: PrintGroup = { title: 'Trays', objects: [] }
+  const labels: Record<System, PrintGroup> = {
+    imperial: { title: 'Imperial labels', objects: [] },
+    metric: { title: 'Metric labels', objects: [] },
+  }
   const springs: PrintGroup = { title: 'Springs', objects: [] }
-  const trayGroups = new Map<string, PrintGroup>()
   const trays: ProjectMeshes['trays'] = new Map()
   const lettering: ProjectMeshes['lettering'] = new Map()
   const sockets = new Map<string, MeshData>()
@@ -43,16 +46,13 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
   let y = 0, trayCount = 0
   for (const [index, set] of sets.entries()) {
     const title = set.name || set.system
-    const key = set.name ? `${set.system}:${set.name}` : ''
-    const group = trayGroups.get(key) ?? { title: set.name || 'Trays', objects: [] }
-    trayGroups.set(key, group)
     const filament = set.system === 'metric' ? Filament.Metric : Filament.Imperial
     const labelObjects = new Map<object, PrintObject>()
     let x = 0, depth = 0
     for (const { tray, mesh } of plans[index]) {
       meshes.push(mesh)
       trayCount++
-      group.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh, filament: Filament.Tray }] })
+      trayGroup.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh, filament: Filament.Tray }] })
       const dx = x - mesh.min[0], dy = y - mesh.min[1]
       instances.push({ meshId: mesh.id, color: colors[Filament.Tray - 1], position: [dx, dy, 0] })
       x += mesh.max[0] - mesh.min[0] + 0.5
@@ -87,12 +87,12 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
       }
     }
     for (const socket of set.sockets) {
-      labels.objects.push(labelObjects.get(socket)!)
+      labels[set.system].objects.push(labelObjects.get(socket)!)
       springs.objects.push(springObject)
     }
     y += depth + 10
   }
-  const groups = [...trayGroups.values(), labels, springs]
+  const groups = [trayGroup, labels.imperial, labels.metric, springs].filter(group => group.objects.length)
   let massGrams = 0
   for (const group of groups) {
     for (const object of group.objects) {
