@@ -1,16 +1,21 @@
-import { Geometry, cradleAxis, wellDepth } from './geometry.ts'
+import { Geometry, TrayPreview, cradleAxis, wellDepth } from './geometry.ts'
 import { cradleRadius, pack } from './layout.ts'
 import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput, type System } from './model.ts'
 
 interface ProjectMeshes {
   spring: PrintMesh
-  trays: Map<string, PrintMesh>
+  trays: Map<string, ReturnType<Geometry['tray']>>
   lettering: Map<string, [PrintMesh, PrintMesh]>
   sockets: Map<string, MeshData>
 }
 
-export async function buildProject(geometry: Geometry, sets: SetInput[], previous?: ProjectMeshes,
-  buildLabels?: (sizes: string[]) => { started: Promise<void>; result: Promise<ProjectMeshes['lettering'] | undefined> }) {
+export async function buildProject(geometry: Geometry, sets: SetInput[], {
+  previous, buildLabels, trayPreview = TrayPreview.Engraved,
+}: {
+  previous?: ProjectMeshes
+  buildLabels?: (sizes: string[]) => { started: Promise<void>; result: Promise<ProjectMeshes['lettering'] | undefined> }
+  trayPreview?: TrayPreview
+} = {}) {
   const missing = new Set(sets.flatMap(set => set.sockets.map(socket => socket.size)))
   for (const size of missing) if (previous?.lettering.has(size)) missing.delete(size)
   const pending = missing.size >= 12 ? buildLabels?.([...missing]) : undefined
@@ -34,12 +39,12 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
     if (Math.max(tray.columns, tray.rows) * PITCH - GAP > BED - 10) {
       throw new Error(`${set.name || set.system} tray does not fit on the build plate`)
     }
-    const trayKey = JSON.stringify(tray)
+    const trayKey = JSON.stringify([trayPreview, tray])
     // Identical trays in one project keep distinct mesh IDs for export.
     const first = !trays.has(trayKey)
-    const mesh = (first ? previous?.trays.get(trayKey) : undefined) ?? geometry.tray(tray)
-    if (first) trays.set(trayKey, mesh)
-    return { tray, mesh }
+    const pair = (first ? previous?.trays.get(trayKey) : undefined) ?? geometry.tray(tray, trayPreview)
+    if (first) trays.set(trayKey, pair)
+    return { tray, ...pair }
   }))
   const ready = await pending?.result
 
@@ -49,10 +54,10 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], previou
     const filament = set.system === 'metric' ? Filament.Metric : Filament.Imperial
     const labelObjects = new Map<object, PrintObject>()
     let x = 0, depth = 0
-    for (const { tray, mesh } of plans[index]) {
+    for (const { tray, print, preview: mesh } of plans[index]) {
       meshes.push(mesh)
       trayCount++
-      trayGroup.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh, filament: Filament.Tray }] })
+      trayGroup.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh: print, filament: Filament.Tray }] })
       const dx = x - mesh.min[0], dy = y - mesh.min[1]
       instances.push({ meshId: mesh.id, color: colors[Filament.Tray - 1], position: [dx, dy, 0] })
       x += mesh.max[0] - mesh.min[0] + 0.5
