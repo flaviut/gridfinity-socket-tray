@@ -66,15 +66,46 @@ function meshXml(id: number, mesh: MeshData) {
 function settings() {
   const slots = colors.map((_, i) => i)
   return JSON.stringify({
-    name: 'project_settings', from: 'project', printer_settings_id: 'Default Printer', print_settings_id: '',
+    name: 'project_settings', from: 'project', printer_technology: 'FFF',
+    printer_settings_id: 'Default Printer', print_settings_id: '',
     filament_settings_id: slots.map(() => 'Default Filament'),
+    filament_type: slots.map(() => 'PLA'),
     printable_area: ['0x0', `${BED}x0`, `${BED}x${BED}`, `0x${BED}`], printable_height: String(BED),
     nozzle_diameter: ['0.6'], layer_height: String(FIRST_LAYER), initial_layer_print_height: String(FIRST_LAYER),
     enable_prime_tower: '0', manual_filament_change: '1', single_extruder_multi_material: '1',
-    filament_colour: colors, filament_self_index: slots.map(i => String(i + 1)), filament_map: slots.map(() => '1'),
+    filament_colour: colors, filament_multi_colour: colors, filament_colour_type: slots.map(() => '1'),
+    filament_self_index: slots.map(i => String(i + 1)), filament_map: slots.map(() => '1'),
     flush_volumes_matrix: slots.flatMap(i => slots.map(j => i === j ? '0' : '280')),
     flush_volumes_vector: slots.flatMap(() => ['140', '140']),
   })
+}
+
+function publishedMetadata() {
+  const keys = ['layer_height', 'initial_layer_print_height', 'enable_prime_tower']
+  const materials = colors.map((color, slot) => ({
+    material: { filament_type: 'PLA', filament_vendor: '', filament_id: '', setting_id: '', name: '' },
+    slot,
+    keys: [],
+    full: false,
+    full_keys: [],
+    publish_type: false,
+    type: '',
+    publish_color: true,
+    color,
+  }))
+  const payload = [
+    `layer_height = ${FIRST_LAYER}`,
+    `initial_layer_print_height = ${FIRST_LAYER}`,
+    'enable_prime_tower = 0',
+    `filament_colour = ${colors.join(';')}`,
+    '',
+  ].join('\n')
+  return [
+    '<metadata name="orca_published">1</metadata>',
+    `<metadata name="orca_published_keys">${esc(JSON.stringify(keys))}</metadata>`,
+    `<metadata name="orca_published_material_keys">${esc(JSON.stringify(materials))}</metadata>`,
+    `<metadata name="orca_published_config">${esc(payload)}</metadata>`,
+  ].join('')
 }
 
 const meta = (key: string, value: string | number) => `<metadata key="${key}" value="${esc(String(value))}"/>`
@@ -118,6 +149,6 @@ export function exportProject(groups: PrintGroup[], mtime?: Date) {
     configs.push(`${plate.join('')}</plate>`)
   }
 
-  const model = `<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter" xml:lang="en-US" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">OrcaSlicer-${version}</metadata><metadata name="OrcaSlicer">${version}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>${resources.join('')}</resources><build>${items.join('')}</build></model>`
+  const model = `<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter" xml:lang="en-US" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">OrcaSlicer-${version}</metadata><metadata name="OrcaSlicer">${version}</metadata><metadata name="BambuStudio:3mfVersion">1</metadata>${publishedMetadata()}<resources>${resources.join('')}</resources><build>${items.join('')}</build></model>`
   return pack3mf(model, `<config>${objects.join('')}${configs.join('')}</config>`, mtime)
 }
