@@ -364,7 +364,7 @@ export class Geometry {
         { z: 2, ring: rect(5.95, 1.6) }])
       const faceDown = (shape: Manifold) => this.#move(shape, [0, 0, LABEL_HEIGHT], [180, 0, 0])
 
-      const letters = this.#letters(text, 6, FIRST_LAYER, 16, LABEL_LENGTH - 2, LABEL_HEIGHT - FIRST_LAYER)
+      const letters = this.#letters(text, 12, FIRST_LAYER, 16, LABEL_LENGTH - 2, LABEL_HEIGHT - FIRST_LAYER)
       const background = this.#keep(this.#cad.Manifold.difference([body, slot, letters]))
       return [this.#printedMesh(faceDown(background), `label ${text}`), this.#printedMesh(faceDown(letters), `lettering ${text}`)]
     })
