@@ -1,4 +1,4 @@
-import { AmbientLight, Box3, BufferAttribute, BufferGeometry, CanvasTexture, DirectionalLight, HalfFloatType, MathUtils, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, CanvasTexture, HalfFloatType, MathUtils, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, WebGLRenderTarget, type WebGLProgramParametersWithUniforms } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
@@ -22,9 +22,43 @@ function bumpTexture({ path, size: [width, height] }: EngravingShape) {
   context.fillRect(0, 0, canvas.width, canvas.height)
 
   context.setTransform(canvas.width / width, 0, 0, -canvas.height / height, canvas.width / 2, canvas.height / 2)
+  const letters = new Path2D(path)
+  context.lineJoin = 'round'
+  // A short ramp around each edge gives the recess a slope to shade.
+  const bevel = [[0.4, '#fff'], [0.28, '#eee'], [0.15, '#ddd'], [0.06, '#ccc']] as const
+  for (const [width, color] of bevel) {
+    context.lineWidth = width
+    context.strokeStyle = color
+    context.stroke(letters)
+  }
   context.fillStyle = '#b5b5b5'
-  context.fill(new Path2D(path), 'evenodd')
+  context.fill(letters, 'evenodd')
   return new CanvasTexture(canvas)
+}
+
+class GoochMaterial extends MeshPhongMaterial {
+  override onBeforeCompile(shader: WebGLProgramParametersWithUniforms) {
+    // Sample bump derivatives before the transparent pixels get discarded.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <alphatest_fragment>', '')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#include <alphatest_fragment>')
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        vec3 direction = transformDirection(vec3(-0.42, -0.5, 0.76), viewMatrix);
+        float facing = 0.5 + 0.5 * dot(normal, direction);
+        #ifdef USE_BUMPMAP
+          float flatFacing = 0.5 + 0.5 * dot(nonPerturbedNormal, direction);
+          facing = clamp(flatFacing + 2.0 * (facing - flatFacing), 0.0, 1.0);
+        #endif
+        float high = max(diffuse.r, max(diffuse.g, diffuse.b));
+        float low = min(diffuse.r, min(diffuse.g, diffuse.b));
+        float saturation = (high - low) / max(high, 0.0001);
+        float tint = mix(0.6, 0.12, smoothstep(0.15, 0.8, saturation));
+        vec3 cool = tint * vec3(0.006, 0.035, 0.14) + 0.68 * diffuseColor.rgb;
+        vec3 warm = tint * vec3(0.17, 0.085, 0.006) + 0.9 * diffuseColor.rgb;
+        outgoingLight = mix(cool, warm, facing);
+        #include <opaque_fragment>
+      `)
+  }
 }
 
 export class Viewer {
@@ -35,8 +69,8 @@ export class Viewer {
   readonly #controls: OrbitControls
   readonly #objects: Mesh[] = []
   readonly #geometries = new Set<BufferGeometry>()
-  readonly #materials = new Map<string, MeshPhongMaterial>()
-  readonly #bumpMaterials = new Map<string, MeshPhongMaterial>()
+  readonly #materials = new Map<string, GoochMaterial>()
+  readonly #bumpMaterials = new Map<string, GoochMaterial>()
   readonly #plane = new PlaneGeometry()
   readonly #sockets: Mesh[] = []
   #queued = false
@@ -57,11 +91,6 @@ export class Viewer {
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     if (this.#renderer.extensions.has('EXT_color_buffer_float')) this.#post = this.#compose()
 
-    const key = new DirectionalLight('#ffc68f', 2.2)
-    key.position.set(-150, -230, 400)
-    const fill = new DirectionalLight('#87b8ff', 1.8)
-    fill.position.set(250, 110, -130)
-    this.#scene.add(new AmbientLight('#fff', 0.95), key, fill)
     this.#camera.up.set(0, 0, 1)
     this.#controls = new OrbitControls(this.#camera, canvas)
     this.#controls.addEventListener('change', this.#render)
@@ -93,7 +122,7 @@ export class Viewer {
   #material(color: string) {
     let material = this.#materials.get(color)
     if (!material) {
-      material = new MeshPhongMaterial({ color, specular: '#000' })
+      material = new GoochMaterial({ color })
       this.#materials.set(color, material)
     }
     return material
@@ -121,7 +150,7 @@ export class Viewer {
         material = this.#material(instance.color).clone()
         // Darken the recess so the text stays visible outside direct light.
         material.map = material.bumpMap = bumpTexture(profile)
-        material.bumpScale = 0.5
+        material.bumpScale = 4
         material.alphaTest = 0.05
         material.alphaToCoverage = true
         // Keep the overlay on the surface without depth fighting.
