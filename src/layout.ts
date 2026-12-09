@@ -120,14 +120,30 @@ export const cradleRadius = (socket: Socket) => (Math.ceil(socket.diameter) + (h
 
 type TrayPlan = Omit<Tray, 'set'>
 
-function flat(sockets: Socket[]): TrayPlan {
-  const rows = Math.max(...sockets.map(socket => Math.ceil((socket.length + 14) / PITCH)))
-  const columns = Math.max(...sockets.map(socket => cells(2 * cradleRadius(socket) + 1)))
-  const front = -(rows * PITCH - GAP) / 2
-  const xs = sockets.length === 1 ? [0] : [-halfPitch / 2, halfPitch / 2]
-  return { layout: 'flat', rows, columns, seats: sockets.map((socket, i) => ({
-    socket, center: [xs[i], front + labelLip], label: [xs[i], front + labelOffset],
-  })) }
+function* packFlat(sockets: Socket[]): Generator<TrayPlan> {
+  const plans: TrayPlan[] = []
+  let spare = Infinity
+  for (let i = 0; i < sockets.length;) {
+    const socket = sockets[i++]
+    const next = sockets[i]
+    const group = next && halfWidth(socket) && halfWidth(next) ? [socket, sockets[i++]] : [socket]
+    const span = Math.max(...group.map(socket => socket.length)) + 14
+    const rows = Math.ceil(span / PITCH)
+    const columns = Math.max(...group.map(socket => cells(2 * cradleRadius(socket) + 1)))
+    const front = -(rows * PITCH - GAP) / 2
+    const xs = group.length === 1 ? [0] : [-halfPitch / 2, halfPitch / 2]
+    spare = Math.min(spare, rows * PITCH - span)
+    plans.push({ layout: 'flat', rows, columns, seats: group.map((socket, i) => ({
+      socket, center: [xs[i], front + labelLip], label: [xs[i], front + labelOffset],
+    })) })
+  }
+
+  // Round down to a shared setback so different sets can line up too.
+  const setback = [14, 7].find(offset => offset <= spare / 2) ?? 0
+  for (const tray of plans) {
+    for (const seat of tray.seats) seat.center[1] += setback
+    yield tray
+  }
 }
 
 function pair(a: Socket, b: Socket): Vec2[] | undefined {
@@ -183,19 +199,16 @@ export function* pack(input: SetInput): Generator<Tray> {
   }
 
   for (const [layout, sockets] of groups) {
-    for (const tray of packLayout(sockets.sort(compare), layout)) yield { set: input.name, ...tray }
+    sockets.sort(compare)
+    const plans = layout === 'flat' ? packFlat(sockets) : packUpright(sockets)
+    for (const tray of plans) yield { set: input.name, ...tray }
   }
 }
 
-function* packLayout(sockets: Socket[], layout: Layout): Generator<TrayPlan> {
+function* packUpright(sockets: Socket[]): Generator<TrayPlan> {
   for (let i = 0; i < sockets.length;) {
     const socket = sockets[i++]
     const next = sockets[i]
-    if (layout === 'flat') {
-      yield flat(next && halfWidth(socket) && halfWidth(next) ? [socket, sockets[i++]] : [socket])
-      continue
-    }
-
     const three = sockets.slice(i - 1, i + 2)
     const centers = three.length === 3 ? triple(three) : undefined
     if (centers) {
