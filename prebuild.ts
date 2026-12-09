@@ -49,7 +49,7 @@ async function generate(root: string, watch?: (path: string) => void) {
   const cad = await Module()
   cad.setup()
   const geometry = new Geometry(cad, opentype.parse(Uint8Array.from(font).buffer))
-  const { preview, groups } = await buildProject(geometry, sets, { trayPreview: TrayPreview.Plain })
+  const { preview, groups } = await buildProject(geometry, sets, { trayPreview: TrayPreview.BumpMapped })
   const lettering = new Set(groups.flatMap(group => group.objects.flatMap(({ parts }) =>
     parts.filter(({ filament }) => filament === Filament.Text).map(({ mesh }) => mesh.id))))
   preview.meshes = preview.meshes.map(mesh => simplifyMesh(cad, mesh, lettering.has(mesh.id) ? 0.03 : 0.15))

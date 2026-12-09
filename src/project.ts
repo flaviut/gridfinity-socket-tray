@@ -1,6 +1,6 @@
 import { Geometry, TrayPreview, cradleAxis, wellDepth } from './geometry.ts'
 import { cradleRadius, pack } from './layout.ts'
-import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput, type System } from './model.ts'
+import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type EngravingShape, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput, type System } from './model.ts'
 
 interface ProjectMeshes {
   spring: PrintMesh
@@ -21,6 +21,17 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], {
   const pending = missing.size >= 12 ? buildLabels?.([...missing]) : undefined
   const meshes: MeshData[] = []
   const instances: Instance[] = []
+  const engravingShapes: EngravingShape[] = []
+  const shapeIds = new Map<string, number>()
+  const shapeId = (path: string, size: EngravingShape['size']) => {
+    const cached = shapeIds.get(path)
+    if (cached !== undefined) return cached
+
+    const id = engravingShapes.length
+    engravingShapes.push({ path, size })
+    shapeIds.set(path, id)
+    return id
+  }
   const trayGroup: PrintGroup = { title: 'Trays', objects: [] }
   const labels: Record<System, PrintGroup> = {
     imperial: { title: 'Imperial labels', objects: [] },
@@ -54,12 +65,13 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], {
     const filament = set.system === 'metric' ? Filament.Metric : Filament.Imperial
     const labelObjects = new Map<object, PrintObject>()
     let x = 0, depth = 0
-    for (const { tray, print, preview: mesh } of plans[index]) {
+    for (const { tray, print, preview: mesh, marks } of plans[index]) {
       meshes.push(mesh)
       trayCount++
       trayGroup.objects.push({ name: `${title} tray ${tray.seats.map(seat => seat.socket.size).join(', ')}`, parts: [{ mesh: print, filament: Filament.Tray }] })
       const dx = x - mesh.min[0], dy = y - mesh.min[1]
-      instances.push({ meshId: mesh.id, color: colors[Filament.Tray - 1], position: [dx, dy, 0] })
+      const engravings = marks?.map(({ path, size, position, rotation }) => ({ shape: shapeId(path, size), position, rotation }))
+      instances.push({ meshId: mesh.id, color: colors[Filament.Tray - 1], position: [dx, dy, 0], engravings })
       x += mesh.max[0] - mesh.min[0] + 0.5
       depth = Math.max(depth, mesh.max[1] - mesh.min[1])
 
@@ -105,6 +117,7 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], {
     }
   }
   const preview: Preview = { meshes, instances, trays: trayCount, sockets: springs.objects.length, massGrams }
+  if (engravingShapes.length) preview.engravingShapes = engravingShapes
   const cache: ProjectMeshes = { spring, trays, lettering, sockets }
   return { preview, groups, cache }
 }

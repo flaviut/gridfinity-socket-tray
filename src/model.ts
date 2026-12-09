@@ -68,16 +68,29 @@ export interface PrintGroup {
   objects: PrintObject[]
 }
 
+export interface EngravingShape {
+  path: string
+  size: Vec2
+}
+
+export interface Engraving {
+  shape: number
+  position: Vec3
+  rotation: Vec3
+}
+
 export interface Instance {
   meshId: number
   color: string
   position: Vec3
   rotation?: Vec3
   kind?: 'socket'
+  engravings?: Engraving[]
 }
 
 export interface Preview {
   meshes: MeshData[]
+  engravingShapes?: EngravingShape[]
   instances: Instance[]
   trays: number
   sockets: number

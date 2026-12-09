@@ -1,7 +1,7 @@
 import type { Font, PathCommand } from 'opentype.js'
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
 import { cradleRadius, wellRadius } from './layout.ts'
-import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type MeshData, type PrintMesh, type Socket, type Tray } from './model.ts'
+import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type Engraving, type EngravingShape, type MeshData, type PrintMesh, type Socket, type Tray } from './model.ts'
 import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
 const join = 4.75
@@ -11,7 +11,9 @@ const shell = 1.2
 const infill = 0.10
 const plaGramsPerMm3 = 1.24 / 1000
 
-export enum TrayPreview { Engraved, Plain }
+export enum TrayPreview { Engraved, BumpMapped }
+
+type TrayEngraving = EngravingShape & Omit<Engraving, 'shape'>
 
 function rounded(width: number, depth: number, radius: number): Vec2[] {
   const ring: Vec2[] = []
@@ -246,10 +248,25 @@ export class Geometry {
     return this.#extrude(rings.map(ring => ring.map(([x, y]) => [(x - cx) * scale, (y - cy) * scale])), depth, z)
   }
 
-  #engrave(size: string, at: Vec3, turn: number) {
+  #engrave(size: string, at: Vec3, turn: number, marks?: TrayEngraving[]) {
     const letters = this.#letters(size, 5.5, 1.01, 7, 5, -1.01)
+    if (marks) marks.push(this.#engraving(letters, at, [90, 0, turn]))
     const vertical = this.#keep(letters.rotate(90, 0, 0))
     return this.#move(vertical, at, [0, 0, turn])
+  }
+
+  #engraving(letters: Manifold, position: Vec3, rotation: Vec3): TrayEngraving {
+    const slice = letters.slice(-0.005)
+    const outline = slice.simplify(0.02)
+    try {
+      const path = outline.toPolygons().map(ring => `M${ring.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ')}Z`).join('')
+      const { min, max } = letters.boundingBox()
+      const span = (axis: number) => 2 * Math.max(-min[axis], max[axis]) + 0.5
+      return { path, size: [span(0), span(1)], position, rotation }
+    } finally {
+      outline.delete()
+      slice.delete()
+    }
   }
 
   #wrap(text: string, size: number, width: number, height: number, leading: number) {
@@ -298,7 +315,7 @@ export class Geometry {
   #bottomText(lines: string[], [x, y]: Vec2,
     { size, width, height, offset = 0, letterSpacing = 0 }: {
       size: number; width: number; height: number; offset?: number; letterSpacing?: number
-    }) {
+    }, marks?: TrayEngraving[]) {
     const step = size * 1.25
     const rings: Vec2[][] = []
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
@@ -327,20 +344,22 @@ export class Geometry {
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
     const profile = rings.map(ring => ring.map(([px, py]): Vec2 => [(px - cx) * scale, (py - cy) * scale]))
     const letters = this.#extrude(profile, FIRST_LAYER + 0.01, -FIRST_LAYER, offset)
-    return this.#move(letters, [x, y, 0], [180, 0, 0])
+    const position: Vec3 = [x, y, 0], rotation: Vec3 = [180, 0, 0]
+    if (marks) marks.push(this.#engraving(letters, position, rotation))
+    return this.#move(letters, position, rotation)
   }
 
-  #bottomCuts(tray: Tray) {
+  #bottomCuts(tray: Tray, marks?: TrayEngraving[]) {
     const { columns, rows, set } = tray
     const x = (columns - 1) * PITCH / 2, y = (rows - 1) * PITCH / 2
     const shared = x === 0 && y === 0 && !!set
     // At 4 mm, Overpass Bold's stems are 0.468 mm wide.
     const cuts = [this.#bottomText(['flaviutamas.com/', 'gridfinity-', 'socket-tray/'], [x, shared ? 10 : y],
-      { size: 4, width: 34, height: 14, offset: 0.066, letterSpacing: 0.02 })]
+      { size: 4, width: 34, height: 14, offset: 0.066, letterSpacing: 0.02 }, marks)]
     if (!set) return cuts
 
     const size = 8, width = 28, height = shared ? 18 : 28
-    cuts.push(this.#bottomText(this.#wrap(set, size, width, height, 1.25), [-x, shared ? -7 : -y], { size, width, height }))
+    cuts.push(this.#bottomText(this.#wrap(set, size, width, height, 1.25), [-x, shared ? -7 : -y], { size, width, height }, marks))
     return cuts
   }
 
@@ -368,7 +387,8 @@ export class Geometry {
       const side = -(columns * PITCH - GAP) / 2, front = -(rows * PITCH - GAP) / 2
       const body = this.#blank(columns, rows)
       const cuts: Manifold[] = []
-      const lettering = this.#bottomCuts(tray)
+      const marks: TrayEngraving[] | undefined = detail === TrayPreview.BumpMapped ? [] : undefined
+      const lettering = this.#bottomCuts(tray, marks)
       for (const [i, seat] of seats.entries()) {
         const { socket, center: [x, y], label: [lx, ly] } = seat
         cuts.push(this.#mount(lx, ly))
@@ -379,13 +399,13 @@ export class Geometry {
           cuts.push(this.#cylinder(wellRadius(socket), depth + 1, [x, y, TOP - depth]))
         }
 
-        if (i === 0) lettering.push(this.#engrave(socket.size, [side - 0.01, front + 10.5, 12.875], -90))
-        else if (i === seats.length - 1) lettering.push(this.#engrave(socket.size, [-side + 0.01, front + 10.5, 12.875], 90))
-        else lettering.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0))
+        if (i === 0) lettering.push(this.#engrave(socket.size, [side - 0.01, front + 10.5, 12.875], -90, marks))
+        else if (i === seats.length - 1) lettering.push(this.#engrave(socket.size, [-side + 0.01, front + 10.5, 12.875], 90, marks))
+        else lettering.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0, marks))
       }
       const plain = this.#keep(this.#cad.Manifold.difference([body, ...cuts]))
       const print = this.#printedMesh(this.#keep(this.#cad.Manifold.difference([plain, ...lettering])), 'tray')
-      return { print, preview: detail === TrayPreview.Plain ? this.#mesh(plain, 'tray preview') : print }
+      return { print, preview: marks ? this.#mesh(plain, 'tray preview') : print, marks }
     })
   }
 
