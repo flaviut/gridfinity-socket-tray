@@ -14,7 +14,7 @@ Use `metric` or `imperial` for the system and enter the label text in Size (for 
 
 Set and Layout are optional. Unnamed sockets are grouped by measurement system. With **Auto** (blank in CSV), a socket inherits its set’s layout if the set uses only one; otherwise it uses `flat`.
 
-The preview updates automatically. Select **Download 3MF**, then open the project in OrcaSlicer, choose your printer, and configure filament changes before slicing. After printing, press a spring into each tray slot and snap the label onto it.
+The preview updates automatically. Select **Download 3MF**, then open the project in OrcaSlicer and configure filament changes before slicing. **OrcaSlicer 2.5.3+** keeps your active printer with all five filament slots and colors intact; on **OrcaSlicer 2.4.x and earlier**, uncheck **Preferences → Remember printer configuration** before switching printers so filament colors and assignments are preserved. After printing, press a spring into each tray slot and snap the label onto it.
 
 ## Run locally or host
 

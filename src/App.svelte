@@ -448,6 +448,13 @@
         Enter the exact measurements, or round the diameter up slightly for a looser fit.
         Upright wells add 0.3 mm to the diameter. Flat cradles first round it up to a whole millimeter, then add 0.3–0.5 mm.</p>
     </details>
+    <details>
+      <summary>Why did OrcaSlicer reset my colors when I changed printers?</summary>
+      <p><strong>OrcaSlicer 2.5.3 and newer</strong> open the 3MF directly on your current printer with all five filament slots, colors, and plates intact (assuming your printer has multi-material or single-extruder multi-material enabled).</p>
+      <p><strong>OrcaSlicer 2.4.x and earlier</strong> load the embedded <code>Default Printer</code> profile instead.
+        If <strong>Preferences → Remember printer configuration</strong> is enabled, switching to your own printer replaces the five project filaments with that printer’s remembered filaments, and adding slots back clamps slots 3–5 to slot 1 (merging metric label text with the label body).
+        Upgrade to OrcaSlicer 2.5.3+, or uncheck <strong>Remember printer configuration</strong> in Preferences before switching printers.</p>
+    </details>
   </section>
 </section>
 <section id="preview" aria-label="Project preview">
