@@ -28,7 +28,7 @@ function sharedSite(): Plugin {
 export default defineConfig({
   plugins: [svelte(), sharedSite(), prebuild()],
   base: './',
-  input: ['index.html', 'submit-preset.html'],
+  input: ['index.html', 'submit-preset.html', 'licenses.html'],
   build: { target: 'es2026', cssTarget: 'esnext' },
   worker: { format: 'es' },
 })
