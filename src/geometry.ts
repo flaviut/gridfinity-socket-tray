@@ -5,7 +5,7 @@ import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, 
 import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
 const join = 4.75
-const segments = 96
+const arcTolerance = 0.015
 const catchDepth = 2
 const shell = 1.2
 const infill = 0.10
@@ -15,12 +15,17 @@ export enum TrayPreview { Engraved, BumpMapped }
 
 type TrayEngraving = EngravingShape & Omit<Engraving, 'shape'>
 
-function rounded(width: number, depth: number, radius: number): Vec2[] {
+function quarterSteps(radius: number) {
+  // Bound the gap between the arc and chord: 2r sin²(angle / 4).
+  return Math.ceil(Math.PI / (8 * Math.asin(Math.sqrt(arcTolerance / (2 * radius)))))
+}
+
+function rounded(width: number, depth: number, radius: number, steps: number): Vec2[] {
   const ring: Vec2[] = []
   const x = width / 2 - radius, y = depth / 2 - radius
   for (const [corner, [cx, cy]] of ([[x, y], [-x, y], [-x, -y], [x, -y]] as Vec2[]).entries()) {
-    for (let step = 0; step <= segments / 4; step++) {
-      const angle = 2 * Math.PI * (corner / 4 + step / segments)
+    for (let step = 0; step <= steps; step++) {
+      const angle = Math.PI / 2 * (corner + step / steps)
       ring.push([cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)])
     }
   }
@@ -211,8 +216,10 @@ export class Geometry {
   }
 
   #body(columns: number, rows: number) {
-    const outline = rounded(PITCH * columns - GAP, PITCH * rows - GAP, 3.75)
-    const footRing = (r: number) => rounded(PITCH - 8 + 2 * r, PITCH - 8 + 2 * r, r)
+    // A loft needs matching vertices; use the largest radius for every ring.
+    const steps = quarterSteps(3.75)
+    const outline = rounded(PITCH * columns - GAP, PITCH * rows - GAP, 3.75, steps)
+    const footRing = (r: number) => rounded(PITCH - 8 + 2 * r, PITCH - 8 + 2 * r, r, steps)
     const levels = [[0, 0.8], [0.8, 1.6], [2.6, 1.6], [join, 3.75]].map(([z, r]) => ({ z, ring: footRing(r) }))
     if (columns === 1 && rows === 1) return this.#loft([...levels, { z: TOP, ring: outline }])
 
@@ -375,7 +382,7 @@ export class Geometry {
   }
 
   #cylinder(radius: number, height: number, at: Vec3, turn?: Vec3) {
-    const cylinder = this.#keep(this.#cad.Manifold.cylinder(height, radius, radius, segments))
+    const cylinder = this.#keep(this.#cad.Manifold.cylinder(height, radius, radius, 4 * quarterSteps(radius)))
     return this.#move(cylinder, at, turn)
   }
 
@@ -415,16 +422,18 @@ export class Geometry {
         else lettering.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0, marks))
       }
       const plain = this.#keep(this.#cad.Manifold.difference([body, ...cuts]))
-      const print = this.#printedMesh(this.#keep(this.#cad.Manifold.difference([plain, ...lettering])), 'tray')
+      const engraved = this.#keep(this.#cad.Manifold.difference([plain, ...lettering]))
+      const print = this.#printedMesh(this.#keep(engraved.simplify(0.01)), 'tray')
       return { print, preview: marks ? this.#mesh(plain, 'tray preview') : print, marks }
     })
   }
 
   label(text: string): [PrintMesh, PrintMesh] {
     return this.#run(() => {
-      const body = this.#loft([{ z: 0, ring: rounded(18, LABEL_LENGTH, 1.5) },
-        { z: LABEL_HEIGHT - 0.4, ring: rounded(18, LABEL_LENGTH, 1.5) },
-        { z: LABEL_HEIGHT, ring: rounded(17.2, LABEL_LENGTH - 0.8, 1.1) }])
+      const steps = quarterSteps(1.5)
+      const body = this.#loft([{ z: 0, ring: rounded(18, LABEL_LENGTH, 1.5, steps) },
+        { z: LABEL_HEIGHT - 0.4, ring: rounded(18, LABEL_LENGTH, 1.5, steps) },
+        { z: LABEL_HEIGHT, ring: rounded(17.2, LABEL_LENGTH - 0.8, 1.1, steps) }])
       // The spring is symmetric; the label catches its opposite end.
       const slot = this.#move(this.#springPocket(catchDepth), [0, 0, catchDepth], [180, 0, 0])
       const faceDown = (shape: Manifold) => this.#move(shape, [0, 0, LABEL_HEIGHT], [180, 0, 0])

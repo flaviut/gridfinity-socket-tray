@@ -50,11 +50,20 @@ function* plates(groups: PrintGroup[]) {
   }
 }
 
+function coord(value: number) {
+  // The mesh stores Float32 coordinates; preserve that precision in shorter XML.
+  for (let digits = 5; digits <= 9; digits++) {
+    const rounded = Number(value.toPrecision(digits))
+    if (Math.fround(rounded) === value) return rounded
+  }
+  return value
+}
+
 function meshXml(id: number, mesh: MeshData) {
   const { vertices, triangles } = mesh
   const out = [`<object id="${id}" type="model"><mesh><vertices>`]
   for (let i = 0; i < vertices.length; i += 3) {
-    out.push(`<vertex x="${vertices[i]}" y="${vertices[i + 1]}" z="${vertices[i + 2]}"/>`)
+    out.push(`<vertex x="${coord(vertices[i])}" y="${coord(vertices[i + 1])}" z="${coord(vertices[i + 2])}"/>`)
   }
   out.push('</vertices><triangles>')
   for (let i = 0; i < triangles.length; i += 3) {
