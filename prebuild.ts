@@ -43,12 +43,14 @@ async function generate(root: string, watch?: (path: string) => void) {
   if (errors.length) throw new Error(`Default socket row ${errors[0].row + 1}: ${errors[0].message}`)
   if (!sets.length) return { rows }
 
-  const fontPath = resolve(root, 'src/assets/overpass-bold.otf')
-  watch?.(fontPath)
-  const font = readFileSync(fontPath)
+  const loadFont = (name: string) => {
+    const path = resolve(root, 'src/assets', name)
+    watch?.(path)
+    return opentype.parse(Uint8Array.from(readFileSync(path)).buffer)
+  }
   const cad = await Module()
   cad.setup()
-  const geometry = new Geometry(cad, opentype.parse(Uint8Array.from(font).buffer))
+  const geometry = new Geometry(cad, loadFont('overpass-bold.otf'), loadFont('osifont-lgpl3fe.ttf'))
   const { preview, groups } = await buildProject(geometry, sets, { trayPreview: TrayPreview.BumpMapped })
   const lettering = new Set(groups.flatMap(group => group.objects.flatMap(({ parts }) =>
     parts.filter(({ filament }) => filament === Filament.Text).map(({ mesh }) => mesh.id))))

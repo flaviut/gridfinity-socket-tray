@@ -3,6 +3,7 @@ import { BED, FIRST_LAYER, colors, type MeshData, type PrintGroup } from './mode
 
 const plateGap = 5
 const version = '2.4.2'
+const wallGenerator = 'arachne'
 const modelPath = '3D/3dmodel.model'
 const configPath = 'Metadata/model_settings.config'
 const settingsPath = 'Metadata/project_settings.config'
@@ -72,6 +73,7 @@ function settings() {
     filament_type: slots.map(() => 'PLA'),
     printable_area: ['0x0', `${BED}x0`, `${BED}x${BED}`, `0x${BED}`], printable_height: String(BED),
     nozzle_diameter: ['0.6'], layer_height: String(FIRST_LAYER), initial_layer_print_height: String(FIRST_LAYER),
+    wall_generator: wallGenerator,
     enable_prime_tower: '0', manual_filament_change: '1', single_extruder_multi_material: '1',
     filament_colour: colors, filament_multi_colour: colors, filament_colour_type: slots.map(() => '1'),
     filament_self_index: slots.map(i => String(i + 1)), filament_map: slots.map(() => '1'),
@@ -81,7 +83,7 @@ function settings() {
 }
 
 function publishedMetadata() {
-  const keys = ['layer_height', 'initial_layer_print_height', 'enable_prime_tower']
+  const keys = ['layer_height', 'initial_layer_print_height', 'enable_prime_tower', 'wall_generator']
   const materials = colors.map((color, slot) => ({
     material: { filament_type: 'PLA', filament_vendor: '', filament_id: '', setting_id: '', name: '' },
     slot,
@@ -97,6 +99,7 @@ function publishedMetadata() {
     `layer_height = ${FIRST_LAYER}`,
     `initial_layer_print_height = ${FIRST_LAYER}`,
     'enable_prime_tower = 0',
+    `wall_generator = ${wallGenerator}`,
     `filament_colour = ${colors.join(';')}`,
     '',
   ].join('\n')

@@ -1,7 +1,8 @@
 import Module from 'manifold-3d'
 import wasm from 'manifold-3d/manifold.wasm?url'
 import opentype from 'opentype.js'
-import font from './assets/overpass-bold.otf?url'
+import labelFont from './assets/overpass-bold.otf?url'
+import engravingFont from './assets/osifont-lgpl3fe.ttf?url'
 import { Geometry } from './geometry'
 import type { PrintGroup, Request, Response } from './model'
 import { buildProject } from './project'
@@ -15,11 +16,18 @@ let geometry: Promise<Geometry> | undefined
 let groups: PrintGroup[] | undefined
 let cache: Awaited<ReturnType<typeof buildProject>>['cache'] | undefined
 
+async function loadFont(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Could not load a font')
+  return opentype.parse(await response.arrayBuffer())
+}
+
 async function load() {
-  const [cad, response] = await Promise.all([Module({ locateFile: () => wasm }), fetch(font)])
-  if (!response.ok) throw new Error('Could not load the label font')
+  const [cad, labels, engravings] = await Promise.all([
+    Module({ locateFile: () => wasm }), loadFont(labelFont), loadFont(engravingFont),
+  ])
   cad.setup()
-  return new Geometry(cad, opentype.parse(await response.arrayBuffer()))
+  return new Geometry(cad, labels, engravings)
 }
 
 function send(message: Response, transfers: Transferable[] = []) {

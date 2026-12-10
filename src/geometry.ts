@@ -81,13 +81,15 @@ const rect = (x: number, y: number): Vec2[] => [[-x, -y], [x, -y], [x, y], [-x, 
 export class Geometry {
   readonly #cad: ManifoldToplevel
   readonly #font: Font
+  readonly #engravingFont: Font
   readonly #temp = new Set<Manifold>()
   readonly #blanks = new Map<string, Manifold>()
   #id = 0
 
-  constructor(cad: ManifoldToplevel, font: Font) {
+  constructor(cad: ManifoldToplevel, font: Font, engravingFont: Font) {
     this.#cad = cad
     this.#font = font
+    this.#engravingFont = engravingFont
   }
 
   #keep(shape: Manifold) {
@@ -238,18 +240,24 @@ export class Geometry {
     return body
   }
 
-  #letters(text: string, size: number, depth: number, width: number, height: number, z: number) {
-    const path = this.#font.getPath(text.normalize('NFC'), 0, 0, size, { kerning: false })
+  #letters(text: string, size: number, depth: number, width: number, height: number, z: number,
+    { font = this.#font, offset = 0, letterSpacing = 0 } = {}) {
+    const path = font.getPath(text.normalize('NFC'), 0, 0, size, { kerning: false, letterSpacing })
     const rings = contours(path.commands)
     if (!rings.length) throw new Error(`No printable outline for ${JSON.stringify(text)}`)
     const { x1, x2, y1, y2 } = path.getBoundingBox()
     const scale = Math.min(1, width / (x2 - x1), height / (y2 - y1))
     const cx = (x1 + x2) / 2, cy = -(y1 + y2) / 2
-    return this.#extrude(rings.map(ring => ring.map(([x, y]) => [(x - cx) * scale, (y - cy) * scale])), depth, z)
+    return this.#extrude(rings.map(ring => ring.map(([x, y]) => [(x - cx) * scale, (y - cy) * scale])), depth, z, offset)
   }
 
   #engrave(size: string, at: Vec3, turn: number, marks?: TrayEngraving[]) {
-    const letters = this.#letters(size, 5.5, 1.01, 7, 5, -1.01)
+    const text = size.normalize('NFC')
+    const osifont = [...text].every(char => this.#engravingFont.hasChar(char))
+    // Leave material behind the cut even at the 0.6 mm upright well rim.
+    const letters = this.#letters(text, 11, 0.51, 14, 8, -0.51, osifont
+      ? { font: this.#engravingFont, offset: 0.06, letterSpacing: 0.04 }
+      : {})
     if (marks) marks.push(this.#engraving(letters, at, [90, 0, turn]))
     const vertical = this.#keep(letters.rotate(90, 0, 0))
     return this.#move(vertical, at, [0, 0, turn])
@@ -313,14 +321,15 @@ export class Geometry {
   }
 
   #bottomText(lines: string[], [x, y]: Vec2,
-    { size, width, height, offset = 0, letterSpacing = 0 }: {
-      size: number; width: number; height: number; offset?: number; letterSpacing?: number
+    { size, width, height, font = this.#font, leading = 1.25, offset = 0, letterSpacing = 0 }: {
+      size: number; width: number; height: number; font?: Font; leading?: number
+      offset?: number; letterSpacing?: number
     }, marks?: TrayEngraving[]) {
-    const step = size * 1.25
+    const step = size * leading
     const rings: Vec2[][] = []
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
     for (const [index, line] of lines.entries()) {
-      const path = this.#font.getPath(line, 0, 0, size, { kerning: false, letterSpacing })
+      const path = font.getPath(line, 0, 0, size, { kerning: false, letterSpacing })
       const lineRings = contours(path.commands)
       if (!lineRings.length) continue
 
@@ -353,13 +362,15 @@ export class Geometry {
     const { columns, rows, set } = tray
     const x = (columns - 1) * PITCH / 2, y = (rows - 1) * PITCH / 2
     const shared = x === 0 && y === 0 && !!set
-    // At 4 mm, Overpass Bold's stems are 0.468 mm wide.
-    const cuts = [this.#bottomText(['flaviutamas.com/', 'gridfinity-', 'socket-tray/'], [x, shared ? 10 : y],
-      { size: 4, width: 34, height: 14, offset: 0.066, letterSpacing: 0.02 }, marks)]
+    // Wide gaps leave room for a bead between letters.
+    const cuts = [this.#bottomText(['flaviutamas', '.com/', 'gridfinity-', 'socket-tray/'], [x, shared ? 5.25 : y], {
+      font: this.#engravingFont, size: 5.4, width: 34, height: 23, leading: 1.07,
+      offset: 0.13, letterSpacing: 0.105,
+    }, marks)]
     if (!set) return cuts
 
-    const size = 8, width = 28, height = shared ? 18 : 28
-    cuts.push(this.#bottomText(this.#wrap(set, size, width, height, 1.25), [-x, shared ? -7 : -y], { size, width, height }, marks))
+    const size = 8, width = 28, height = shared ? 10 : 28
+    cuts.push(this.#bottomText(this.#wrap(set, size, width, height, 1.25), [-x, shared ? -12 : -y], { size, width, height }, marks))
     return cuts
   }
 
