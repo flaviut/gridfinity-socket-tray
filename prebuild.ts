@@ -80,6 +80,9 @@ export function prebuild(): Plugin {
   return {
     name: 'default-project',
     async configureServer(server) {
+      // Astro sync starts a middleware-only server without serving the app.
+      if (!server.httpServer) return
+
       const { root, base } = server.config
       const project = await generate(root)
       const assets = new Map<string, Uint8Array>()

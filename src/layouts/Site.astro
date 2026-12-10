@@ -1,0 +1,26 @@
+---
+import '../style.css'
+
+interface Props {
+  title?: string
+}
+
+const { title } = Astro.props
+const siteTitle = 'Gridfinity Socket Tray'
+const origin = import.meta.env.PROD && process.env.VITE_SHARED_SITE_ORIGIN
+const home = origin ? new URL('/', origin) : undefined
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title ? `${title} · ${siteTitle}` : siteTitle}</title>
+  <link rel="icon" href="data:,">
+  {home && <script is:inline defer src={new URL('shared/analytics.js', home).href}></script>}
+</head>
+<body>
+  {home && <nav class="site-home"><a href={home.href}>{home.hostname}</a></nav>}
+  <slot />
+</body>
+</html>
