@@ -36,6 +36,7 @@ button:not(:disabled), summary { cursor: pointer; }
 .sheet button { width: 100%; padding: 0; }
 #sheet-error { margin: 0; color: var(--site-error); }
 #sheet-error:empty { display: none; }
+#faq pre { overflow-x: auto; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 #preview .toolbar { justify-content: space-between; min-height: 2rem; margin-bottom: .35rem; }
 #status { margin: 0; }

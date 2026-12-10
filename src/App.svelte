@@ -443,6 +443,28 @@
   <section id="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">FAQ</h2>
     <details>
+      <summary>How do I import sockets from a spreadsheet?</summary>
+      <ol>
+        <li>Put the column names from the example in the first row of your sheet, in the same order.</li>
+        <li>Give each socket its own row, even if two are the same. Use a dot for decimals, like <code>17.2</code>.
+          You can skip <code>set</code> and <code>layout</code> or leave their cells blank.</li>
+        <li>Export as CSV with commas as the separator. Use <strong>Import CSV</strong> to choose the file. This replaces the rows on the page.</li>
+      </ol>
+      <p>Example export:</p>
+      <pre><code>system,size,diameter_mm,length_mm,set,layout
+metric,10,17,29,Shallow,upright
+metric,11,17.2,29,Shallow,</code></pre>
+      <ul>
+        <li><code>system</code>: <code>metric</code> or <code>imperial</code>.</li>
+        <li><code>size</code>: What goes on the label, like <code>10</code> or <code>7/16</code>. Set this column to text before typing fractions so they don’t turn into dates.</li>
+        <li><code>diameter_mm</code>: Outside diameter in mm. Must be more than 11 mm.</li>
+        <li><code>length_mm</code>: End-to-end length in mm. Must be more than zero.</li>
+        <li><code>set</code>: Give sockets the same name to keep them together. Unnamed sockets go together too. Metric and imperial sockets stay separate.</li>
+        <li><code>layout</code>: <code>flat</code> (on its side) or <code>upright</code> (standing up).
+          Blank means flat unless the set has <code>upright</code> rows and no <code>flat</code> rows.</li>
+      </ul>
+    </details>
+    <details>
       <summary>How do I measure my sockets?</summary>
       <p>Use calipers to measure the overall length and outside diameter in millimeters.
         Enter the exact measurements, or round the diameter up slightly for a looser fit.
