@@ -1,6 +1,6 @@
 import Papa from 'papaparse'
 import type { Vec2 } from 'manifold-3d'
-import { GAP, LABEL_LENGTH, PITCH, type Layout, type SetInput, type Socket, type Tray } from './model.ts'
+import { GAP, LABEL_LENGTH, PITCH, type Layout, type Seat, type SetInput, type Socket, type Tray } from './model.ts'
 
 const systems = ['metric', 'imperial'] as const
 const layouts = ['flat', 'upright'] as const
@@ -116,40 +116,53 @@ function compare(a: Socket, b: Socket) {
 const cells = (span: number) => Math.ceil((span + GAP) / PITCH)
 const halfWidth = (socket: Socket) => socket.diameter <= 19
 // Keep seat spacing independent of the printed fit.
-const packingRadius = (socket: Socket) => (socket.diameter + 0.3) / 2
-export const wellRadius = (socket: Socket) => (socket.diameter + 0.5) / 2
+const packingGap = 0.3
+export const fitGap = 0.5
+const packingRadius = (socket: Socket) => (socket.diameter + packingGap) / 2
+export const wellRadius = (socket: Socket) => (socket.diameter + fitGap) / 2
+export const cradleReach = (socket: Socket) => Math.hypot(socket.length, wellRadius(socket))
+export const wellFlare = 0.5
+const uprightLip = labelLip + wellFlare + (fitGap - packingGap) / 2
 
 type TrayPlan = Omit<Tray, 'set'>
 
 function* packFlat(sockets: Socket[]): Generator<TrayPlan> {
-  const plans: TrayPlan[] = []
-  let spare = Infinity
+  const plans: { tray: TrayPlan; limit: number }[] = []
+  let spare = Infinity, clearance = 0
   for (let i = 0; i < sockets.length;) {
     const socket = sockets[i++]
     const next = sockets[i]
     const group = next && halfWidth(socket) && halfWidth(next) ? [socket, sockets[i++]] : [socket]
     const span = Math.max(...group.map(socket => socket.length)) + 14
-    const rows = Math.ceil(span / PITCH)
+
+    // Keep the full insertion arc between the installed label and the back wall.
+    const swing = Math.max(...group.map(socket => cradleReach(socket) - socket.length))
+    const depth = labelLip + Math.max(...group.map(cradleReach)) + fitGap + wellRim
+    const rows = Math.max(Math.ceil(span / PITCH), cells(depth + swing))
+    clearance = Math.max(clearance, swing)
+
     const columns = Math.max(...group.map(socket => cells(2 * packingRadius(socket) + 1)))
     const front = -(rows * PITCH - GAP) / 2
     const xs = group.length === 1 ? [0] : [-halfPitch / 2, halfPitch / 2]
     spare = Math.min(spare, rows * PITCH - span)
-    plans.push({ layout: 'flat', rows, columns, seats: group.map((socket, i) => ({
+    const seats = group.map((socket, i): Seat => ({
       socket, center: [xs[i], front + labelLip], label: [xs[i], front + labelOffset],
-    })) })
+    }))
+    plans.push({ tray: { layout: 'flat', rows, columns, seats }, limit: rows * PITCH - GAP - depth })
   }
 
   // Round down to a shared setback so different sets can line up too.
   const setback = [14, 7].find(offset => offset <= spare / 2) ?? 0
-  for (const tray of plans) {
-    for (const seat of tray.seats) seat.center[1] += setback
+  for (const { tray, limit } of plans) {
+    const offset = Math.min(limit, Math.max(setback, clearance))
+    for (const seat of tray.seats) seat.center[1] += offset
     yield tray
   }
 }
 
 function pair(a: Socket, b: Socket): Vec2[] | undefined {
   const half = (PITCH - GAP) / 2
-  const edge = half - wellRim, front = -half + labelLip
+  const edge = half - wellRim, front = -half + uprightLip
   const l = packingRadius(a), r = packingRadius(b)
   if (2 * Math.max(l, r) > edge - front) return
 
@@ -164,7 +177,7 @@ function pair(a: Socket, b: Socket): Vec2[] | undefined {
 
 function triple(sockets: Socket[]): Vec2[] | undefined {
   const half = (PITCH - GAP) / 2, edge = half - wellRim
-  const front = -half + middleLabel + LABEL_LENGTH / 2 + labelGap
+  const front = -half + uprightLip + LABEL_LENGTH + labelGap
   const [left, middle, right] = sockets.map(packingRadius)
   if (2 * Math.max(left, middle, right) > edge - front) return
 
@@ -219,7 +232,7 @@ function* packUpright(sockets: Socket[]): Generator<TrayPlan> {
     }
 
     const span = 2 * packingRadius(socket)
-    const rows = cells(span + labelLip + wellRim)
+    const rows = cells(span + uprightLip + wellRim)
     const two = next && rows === 1 ? pair(socket, next) : undefined
     if (two) {
       yield upright([socket, sockets[i++]], two)
@@ -227,6 +240,6 @@ function* packUpright(sockets: Socket[]): Generator<TrayPlan> {
     }
 
     const columns = cells(span + 2 * wellRim)
-    yield upright([socket], [[0, (labelLip - wellRim) / 2]], rows, columns)
+    yield upright([socket], [[0, (uprightLip - wellRim) / 2]], rows, columns)
   }
 }

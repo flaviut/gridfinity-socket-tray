@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev": "astro dev",
+    "test": "node --test",
     "build": "astro check && svelte-check --tsgo --tsconfig ./tsconfig.json && astro build",
     "preview": "astro preview"
   },

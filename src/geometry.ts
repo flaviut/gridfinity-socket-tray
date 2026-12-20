@@ -1,6 +1,6 @@
 import type { Font, PathCommand } from 'opentype.js'
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
-import { wellRadius } from './layout.ts'
+import { cradleReach, fitGap, wellFlare, wellRadius } from './layout.ts'
 import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type Engraving, type EngravingShape, type MeshData, type PrintMesh, type Socket, type Tray } from './model.ts'
 import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
@@ -399,12 +399,12 @@ export class Geometry {
 
   #cradle(socket: Socket, x: number, y: number) {
     const r = wellRadius(socket), length = socket.length
-    const span = length + 0.5
+    const span = length + fitGap
     const axis = cradleAxis(socket)
 
     // Each lower rim swings about the opposite end's center. Mirror the
     // arc so either end can go in first without widening the seat.
-    const reach = Math.hypot(length, r)
+    const reach = cradleReach(socket)
     const angle = Math.atan2(r, length)
     const steps = Math.ceil(quarterSteps(reach) * angle / (Math.PI / 2))
     const end: Vec2[] = []
@@ -450,7 +450,7 @@ export class Geometry {
         } else {
           const depth = wellDepth(socket)
           const r = wellRadius(socket), lead = Math.min(2, depth)
-          const flare = this.#keep(this.#cad.Manifold.cylinder(lead, r, r + 0.5, 4 * quarterSteps(r + 0.5)))
+          const flare = this.#keep(this.#cad.Manifold.cylinder(lead, r, r + wellFlare, 4 * quarterSteps(r + wellFlare)))
           cuts.push(this.#cylinder(r, depth + 1, [x, y, TOP - depth]))
           cuts.push(this.#move(flare, [x, y, TOP - lead]))
         }
