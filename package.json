@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev": "astro dev",
-    "test": "node --test",
+    "test": "node --experimental-transform-types --test",
     "build": "astro check && svelte-check --tsgo --tsconfig ./tsconfig.json && astro build",
     "preview": "astro preview"
   },
@@ -25,6 +25,7 @@
     "@types/three": "0.187.0",
     "@typescript/native": "npm:typescript@7.0.2",
     "astro": "7.4.14",
+    "fast-xml-parser": "5.12.1",
     "svelte": "5.60.2",
     "svelte-check": "4.7.9",
     "typescript": "6.0.3",

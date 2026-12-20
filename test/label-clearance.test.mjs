@@ -17,13 +17,35 @@ function checkClearance(tray) {
   }
 }
 
+const footprints = {
+  61292: { '1x1': 8 },
+  61339: { '1x1': 8 },
+  69344: { '1x2': 8 },
+  69346: { '1x2': 8 },
+  69560: { '1x3': 12, '2x3': 1 },
+  69561: { '1x3': 11, '2x3': 2 },
+  72753: { '1x1': 1, '1x2': 1 },
+}
+
 const presets = new URL('../presets/', import.meta.url)
 for (const file of readdirSync(presets).filter(name => name.endsWith('.csv'))) {
-  test(`${file}: labels clear the openings`, () => {
+  test(`${file}: packing and label clearance`, () => {
     const rows = parseCsv(readFileSync(new URL(file, presets), 'utf8'))
     const { sets, errors } = validateRows(rows)
     assert.deepEqual(errors, [])
-    for (const set of sets) for (const tray of pack(set)) checkClearance(tray)
+    const counts = {}
+    for (const set of sets) {
+      const remaining = new Set(set.sockets)
+      for (const tray of pack(set)) {
+        const key = `${tray.columns}x${tray.rows}`
+        counts[key] = (counts[key] ?? 0) + 1
+        for (const { socket } of tray.seats) assert.ok(remaining.delete(socket), socket.size)
+        checkClearance(tray)
+      }
+      assert.equal(remaining.size, 0)
+    }
+    const expected = footprints[file.match(/\d+/)?.[0]]
+    if (expected) assert.deepEqual(counts, expected)
   })
 }
 
