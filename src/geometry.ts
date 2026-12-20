@@ -1,6 +1,6 @@
 import type { Font, PathCommand } from 'opentype.js'
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d'
-import { cradleRadius, wellRadius } from './layout.ts'
+import { wellRadius } from './layout.ts'
 import { FIRST_LAYER, GAP, LABEL_HEIGHT, LABEL_LENGTH, MOUNT_DEPTH, PITCH, TOP, type Engraving, type EngravingShape, type MeshData, type PrintMesh, type Socket, type Tray } from './model.ts'
 import springOutline from './assets/spring-outline.json' with { type: 'json' }
 
@@ -386,6 +386,29 @@ export class Geometry {
     return this.#move(cylinder, at, turn)
   }
 
+  #cradle(socket: Socket, x: number, y: number) {
+    const r = wellRadius(socket), length = socket.length
+    const span = length + 0.5
+    const axis = cradleAxis(socket)
+
+    // Each lower rim swings about the opposite end's center. Mirror the
+    // arc so either end can go in first without widening the seat.
+    const reach = Math.hypot(length, r)
+    const angle = Math.atan2(r, length)
+    const steps = Math.ceil(quarterSteps(reach) * angle / (Math.PI / 2))
+    const end: Vec2[] = []
+    for (let i = 0; i <= steps; i++) {
+      const a = angle * (1 - i / steps)
+      end.push([span + (reach * Math.cos(a) - length), -reach * Math.sin(a)])
+    }
+    const start = end.map(([u, z]): Vec2 => [span - u, z]).reverse()
+    const profile = this.#extrude([[...end, ...start]], 2 * r + 2, -r - 1)
+    const ends = this.#move(profile, [x, y, axis], [90, 0, 90])
+    const extra = reach - length + 1
+    const channel = this.#cylinder(r, span + 2 * extra, [x, y - extra, axis], [-90, 0, 0])
+    return this.#keep(channel.intersect(ends))
+  }
+
   #springPocket(mouthZ: number, chamfer = 0) {
     const throat = rect(5.15, 1.6)
     const levels = [{ z: 0, ring: rect(5.95, 1.6) }, { z: catchDepth, ring: throat }]
@@ -411,10 +434,13 @@ export class Geometry {
         const { socket, center: [x, y], label: [lx, ly] } = seat
         cuts.push(this.#mount(lx, ly))
         if (layout === 'flat') {
-          cuts.push(this.#cylinder(cradleRadius(socket), socket.length + 0.5, [x, y, cradleAxis(socket)], [-90, 0, 0]))
+          cuts.push(this.#cradle(socket, x, y))
         } else {
           const depth = wellDepth(socket)
-          cuts.push(this.#cylinder(wellRadius(socket), depth + 1, [x, y, TOP - depth]))
+          const r = wellRadius(socket), lead = Math.min(2, depth)
+          const flare = this.#keep(this.#cad.Manifold.cylinder(lead, r, r + 0.5, 4 * quarterSteps(r + 0.5)))
+          cuts.push(this.#cylinder(r, depth + 1, [x, y, TOP - depth]))
+          cuts.push(this.#move(flare, [x, y, TOP - lead]))
         }
 
         if (i === 0) lettering.push(this.#engrave(socket.size, [side - 0.01, front + 10.5, 12.875], -90, marks))
@@ -458,5 +484,5 @@ export class Geometry {
   }
 }
 
-export const cradleAxis = (socket: Socket) => TOP + Math.max(0, Math.ceil(socket.diameter) - 30) / 2
+export const cradleAxis = (socket: Socket) => TOP + Math.max(0, socket.diameter - 30) / 2
 export const wellDepth = (socket: Socket) => Math.min(14, socket.length / 2)

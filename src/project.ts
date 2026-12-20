@@ -1,5 +1,5 @@
 import { Geometry, TrayPreview, cradleAxis, wellDepth } from './geometry.ts'
-import { cradleRadius, pack } from './layout.ts'
+import { pack, wellRadius } from './layout.ts'
 import { BED, Filament, GAP, LABEL_HEIGHT, PITCH, TOP, colors, type EngravingShape, type Instance, type MeshData, type Preview, type PrintGroup, type PrintMesh, type PrintObject, type SetInput, type System } from './model.ts'
 
 interface ProjectMeshes {
@@ -98,7 +98,7 @@ export async function buildProject(geometry: Geometry, sets: SetInput[], {
           meshes.push(envelope)
         }
         const flat = tray.layout === 'flat'
-        const z = flat ? cradleAxis(socket) - cradleRadius(socket) + socket.diameter / 2 : TOP - wellDepth(socket)
+        const z = flat ? cradleAxis(socket) - wellRadius(socket) + socket.diameter / 2 : TOP - wellDepth(socket)
         instances.push({ meshId: envelope.id, color: '#B8BDC4', position: [dx + seat.center[0], dy + seat.center[1], z],
           rotation: flat ? [-90, 0, 0] : undefined, kind: 'socket' })
       }

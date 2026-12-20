@@ -114,9 +114,10 @@ function compare(a: Socket, b: Socket) {
 }
 
 const cells = (span: number) => Math.ceil((span + GAP) / PITCH)
-const halfWidth = (socket: Socket) => Math.ceil(socket.diameter) <= 19
-export const wellRadius = (socket: Socket) => (socket.diameter + 0.3) / 2
-export const cradleRadius = (socket: Socket) => (Math.ceil(socket.diameter) + (halfWidth(socket) ? 0.3 : 0.5)) / 2
+const halfWidth = (socket: Socket) => socket.diameter <= 19
+// Keep seat spacing independent of the printed fit.
+const packingRadius = (socket: Socket) => (socket.diameter + 0.3) / 2
+export const wellRadius = (socket: Socket) => (socket.diameter + 0.5) / 2
 
 type TrayPlan = Omit<Tray, 'set'>
 
@@ -129,7 +130,7 @@ function* packFlat(sockets: Socket[]): Generator<TrayPlan> {
     const group = next && halfWidth(socket) && halfWidth(next) ? [socket, sockets[i++]] : [socket]
     const span = Math.max(...group.map(socket => socket.length)) + 14
     const rows = Math.ceil(span / PITCH)
-    const columns = Math.max(...group.map(socket => cells(2 * cradleRadius(socket) + 1)))
+    const columns = Math.max(...group.map(socket => cells(2 * packingRadius(socket) + 1)))
     const front = -(rows * PITCH - GAP) / 2
     const xs = group.length === 1 ? [0] : [-halfPitch / 2, halfPitch / 2]
     spare = Math.min(spare, rows * PITCH - span)
@@ -149,7 +150,7 @@ function* packFlat(sockets: Socket[]): Generator<TrayPlan> {
 function pair(a: Socket, b: Socket): Vec2[] | undefined {
   const half = (PITCH - GAP) / 2
   const edge = half - wellRim, front = -half + labelLip
-  const l = wellRadius(a), r = wellRadius(b)
+  const l = packingRadius(a), r = packingRadius(b)
   if (2 * Math.max(l, r) > edge - front) return
 
   const left = -edge + l, right = edge - r, gap = l + r + wellWeb
@@ -164,7 +165,7 @@ function pair(a: Socket, b: Socket): Vec2[] | undefined {
 function triple(sockets: Socket[]): Vec2[] | undefined {
   const half = (PITCH - GAP) / 2, edge = half - wellRim
   const front = -half + middleLabel + LABEL_LENGTH / 2 + labelGap
-  const [left, middle, right] = sockets.map(wellRadius)
+  const [left, middle, right] = sockets.map(packingRadius)
   if (2 * Math.max(left, middle, right) > edge - front) return
 
   const xLeft = -edge + left, xRight = edge - right, straight = (front + edge) / 2
@@ -217,7 +218,7 @@ function* packUpright(sockets: Socket[]): Generator<TrayPlan> {
       continue
     }
 
-    const span = 2 * wellRadius(socket)
+    const span = 2 * packingRadius(socket)
     const rows = cells(span + labelLip + wellRim)
     const two = next && rows === 1 ? pair(socket, next) : undefined
     if (two) {
