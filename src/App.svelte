@@ -225,7 +225,7 @@
     if (shown?.fileUrl) return saveFile('sockets.3mf', shown.fileUrl)
 
     status = 'Preparing 3MF…'
-    send({ type: 'export' })
+    send({ type: 'export', sets: buildSets })
   }
 
   function changed() {

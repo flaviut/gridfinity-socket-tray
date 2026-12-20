@@ -3,8 +3,8 @@ import wasm from 'manifold-3d/manifold.wasm?url'
 import opentype from 'opentype.js'
 import labelFont from './assets/overpass-bold.otf?url'
 import engravingFont from './assets/osifont-lgpl3fe.ttf?url'
-import { Geometry } from './geometry'
-import type { PrintGroup, Request, Response } from './model'
+import { Geometry, TrayPreview } from './geometry'
+import type { Request, Response } from './model'
 import { buildProject } from './project'
 import { exportProject } from './three-mf'
 
@@ -13,7 +13,6 @@ type Labels = Map<string, ReturnType<Geometry['label']>>
 
 const scope = self as DedicatedWorkerGlobalScope
 let geometry: Promise<Geometry> | undefined
-let groups: PrintGroup[] | undefined
 let cache: Awaited<ReturnType<typeof buildProject>>['cache'] | undefined
 
 async function loadFont(url: string) {
@@ -82,18 +81,16 @@ scope.onmessage = async ({ data }: MessageEvent<Request | LabelRequest>) => {
   if (data.type === 'labels') return sendLabels(data.sizes)
 
   try {
+    const cad = await (geometry ??= load())
+    const buildLabels = navigator.hardwareConcurrency > 2 ? queueLabels : undefined
+    const trayPreview = data.type === 'export' ? TrayPreview.Engraved : TrayPreview.PreviewOnly
+    const result = await buildProject(cad, data.sets, { previous: cache, buildLabels, trayPreview })
     if (data.type === 'export') {
-      if (!groups) return
-      const bytes = new Uint8Array(exportProject(groups))
+      const bytes = new Uint8Array(exportProject(result.groups))
       send({ type: 'file', data: bytes }, [bytes.buffer])
       return
     }
 
-    groups = undefined
-    const cad = await (geometry ??= load())
-    const buildLabels = navigator.hardwareConcurrency > 2 ? queueLabels : undefined
-    const result = await buildProject(cad, data.sets, { previous: cache, buildLabels })
-    groups = result.groups
     cache = result.cache
     send({ type: 'preview', preview: result.preview })
   } catch (error) {

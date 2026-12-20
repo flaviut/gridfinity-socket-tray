@@ -11,7 +11,7 @@ const shell = 1.2
 const infill = 0.10
 const plaGramsPerMm3 = 1.24 / 1000
 
-export enum TrayPreview { Engraved, BumpMapped }
+export enum TrayPreview { Engraved, BumpMapped, PreviewOnly }
 
 type TrayEngraving = EngravingShape & Omit<Engraving, 'shape'>
 
@@ -89,6 +89,7 @@ export class Geometry {
   readonly #engravingFont: Font
   readonly #temp = new Set<Manifold>()
   readonly #blanks = new Map<string, Manifold>()
+  #lastBottom?: { key: string; marks: TrayEngraving[] }
   #id = 0
 
   constructor(cad: ManifoldToplevel, font: Font, engravingFont: Font) {
@@ -146,18 +147,17 @@ export class Geometry {
     return { id: ++this.#id, vertices: new Float32Array(vertices), triangles: new Uint32Array(triangles), ...solid.boundingBox() }
   }
 
-  #printedMesh(solid: Manifold, name: string): PrintMesh {
+  #printedMesh(solid: Manifold, name: string, skinSamples = 3): PrintMesh {
     const mesh = this.#mesh(solid, name)
     const volume = solid.volume()
-    const core = Math.min(volume, this.#coreVolume(solid, mesh.min[2], mesh.max[2]))
+    const core = Math.min(volume, this.#coreVolume(solid, mesh.min[2], mesh.max[2], skinSamples))
     return { ...mesh, massGrams: (volume - (1 - infill) * core) * plaGramsPerMm3 }
   }
 
-  #coreVolume(solid: Manifold, bottom: number, top: number) {
+  #coreVolume(solid: Manifold, bottom: number, top: number, skinSamples: number) {
     const height = top - bottom - 2 * shell
     if (height <= 0) return 0
 
-    const skinSamples = 3
     const spacing = shell / skinSamples
     const steps = Math.ceil(height / spacing)
     const step = height / steps
@@ -365,6 +365,17 @@ export class Geometry {
     return this.#move(letters, position, rotation)
   }
 
+  #bottomMarks(tray: Tray) {
+    // Consecutive trays in a set usually share the same underside.
+    const key = `${tray.columns}:${tray.rows}:${tray.set}`
+    if (this.#lastBottom?.key !== key) {
+      const marks: TrayEngraving[] = []
+      this.#bottomCuts(tray, marks)
+      this.#lastBottom = { key, marks }
+    }
+    return [...this.#lastBottom.marks]
+  }
+
   #bottomCuts(tray: Tray, marks?: TrayEngraving[]) {
     const { columns, rows, set } = tray
     const x = (columns - 1) * PITCH / 2, y = (rows - 1) * PITCH / 2
@@ -428,8 +439,9 @@ export class Geometry {
       const side = -(columns * PITCH - GAP) / 2, front = -(rows * PITCH - GAP) / 2
       const body = this.#blank(columns, rows)
       const cuts: Manifold[] = []
-      const marks: TrayEngraving[] | undefined = detail === TrayPreview.BumpMapped ? [] : undefined
-      const lettering = this.#bottomCuts(tray, marks)
+      const marks = detail === TrayPreview.PreviewOnly ? this.#bottomMarks(tray)
+        : detail === TrayPreview.BumpMapped ? [] : undefined
+      const lettering = detail === TrayPreview.PreviewOnly ? [] : this.#bottomCuts(tray, marks)
       for (const [i, seat] of seats.entries()) {
         const { socket, center: [x, y], label: [lx, ly] } = seat
         cuts.push(this.#mount(lx, ly))
@@ -448,6 +460,12 @@ export class Geometry {
         else lettering.push(this.#engrave(socket.size, [0, front - 0.01, 12.875], 0, marks))
       }
       const plain = this.#keep(this.#cad.Manifold.difference([body, ...cuts]))
+      if (detail === TrayPreview.PreviewOnly) {
+        // Sample the center and both skin boundaries for the live estimate.
+        const preview = this.#printedMesh(plain, 'tray preview', 1)
+        return { print: preview, preview, marks }
+      }
+
       const engraved = this.#keep(this.#cad.Manifold.difference([plain, ...lettering]))
       const print = this.#printedMesh(this.#keep(engraved.simplify(0.01)), 'tray')
       return { print, preview: marks ? this.#mesh(plain, 'tray preview') : print, marks }

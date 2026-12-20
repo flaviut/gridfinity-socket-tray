@@ -97,6 +97,6 @@ export interface Preview {
   massGrams: number
 }
 
-export type Request = { type: 'build'; sets: SetInput[] } | { type: 'export' }
+export type Request = { type: 'build' | 'export'; sets: SetInput[] }
 export type Response = { type: 'preview'; preview: Preview } |
   { type: 'file'; data: Uint8Array<ArrayBuffer> } | { type: 'error'; message: string }
